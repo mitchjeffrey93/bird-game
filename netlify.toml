@@ -1,0 +1,11 @@
+[build]
+  publish = "site"
+
+[[headers]]
+  for = "/img/*"
+  [headers.values]
+    Cache-Control = "public, max-age=604800"
+[[headers]]
+  for = "/snd/*"
+  [headers.values]
+    Cache-Control = "public, max-age=604800"

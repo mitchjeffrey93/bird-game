@@ -1,0 +1,150 @@
+torcro2|All-black with white eye; flicks wings on landing; nasal "uk-uk-uk-uk" call.
+railor5|Blue head, red bill, orange breast, green back. Loud, fast flocks.
+ausmag2|Black and white with white nape; whitish bill tipped black; rich carolling song.
+noimin1|Grey with black crown, yellow bill and bare yellow eye patch. Bold, noisy groups.
+wilwag1|Black with white belly and white eyebrow; constantly fans and wags its tail.
+laukoo1|Large kingfisher; dark eye-stripe, massive bill; famous laughing chorus.
+maslap1|Brown back, white below, big yellow face wattles; loud "kekekek" alarm.
+welswa1|Glossy blue back, rusty throat, long forked tail; fast swooping flight.
+maglar1|Black and white, smaller than a magpie; male has black throat, female white throat. Pipes in duets.
+piebut1|Black hood and bib, white body, hooked grey bill; beautiful fluting song.
+manduc1|Grey duck with brown head (male has dark mane); grazes on lawns, perches in trees.
+pabduc1|Mottled brown; black-and-cream striped face; green wing patch.
+ausibi1|White body, bare black head and long downcurved bill. The "bin chicken".
+grybut1|Grey back, white below, black cap; hooked bill; rich piping song.
+bkfcus1|Pale grey with black face mask; shuffles wings after landing; undulating flight.
+blfhon1|Olive back, white below, bright blue bare skin around eye. Loud and bold.
+succoc|White cockatoo with yellow crest; ear-splitting screech.
+piecur1|Black with yellow eye; white tail tip and wing patch; "curra-wong" call.
+lewhon1|Dark olive with pale yellow crescent ear patch; machine-gun rattling call.
+brohon1|Small, plain olive-brown with yellow wing edges; loud, varied song.
+crepig1|Grey pigeon with thin black crest; wings whistle on take-off.
+lipcor1|Small cormorant; white face and underparts, short yellow bill.
+dusmoo1|Dark grey-black waterhen; red shield and bill with yellow tip.
+ausfig1|Male olive with red skin around eye; female streaky brown. Flocks in fig trees.
+basdov1|Bronze-scaled nape, blue-grey breast; "hoo-coo-hoo" call.
+easwhi1|Olive with black head, white cheek patch and crest; whip-crack call duet.
+grysht1|Soft grey with olive back, pale face; rich, ringing song.
+noifri1|Bare black head with a knob on the bill; loud cackling calls.
+libcor1|All-black cormorant with thin dark bill; often fishes in groups.
+auspel1|Huge white and black waterbird with pink pouched bill.
+rebfai1|Tiny; breeding male jet black with scarlet back; long cocked tail.
+strpar1|Tiny; black crown with white stripe, yellow eyebrow, red wing spot.
+galah|Pink chest and face, grey back, pale pink crest.
+ausbrt1|Large black mound-builder; bare red head, yellow wattle; fan-shaped tail.
+gryfan1|Small grey bird; fans its long white-edged tail; flits close to people.
+pahros1|Pale yellow-white head, blue wings, scalloped yellow back.
+litcor2|White cockatoo with bluish bare eye-ring and pink between bill and eye.
+scblor1|Green with yellow scaling on breast; red underwing in flight.
+purswa6|Big purple-blue rail with red bill and shield; flicks white undertail.
+rufwhi1|Male grey with black necklace and rufous belly; whipping "ee-chong" song.
+silver3|Tiny olive bird with a bold white eye-ring.
+darter4|Snake-like neck, dagger bill; swims low and dries wings spread.
+categr2|Small, stocky egret with yellow bill; follows cattle in paddocks.
+yelrob1|Grey above, bright yellow below; clings sideways to trunks.
+rebfir1|Small finch; bright red eyebrow, bill and rump.
+supfai1|Breeding male bright blue and black; female brown with orange-red near eye.
+commyn|Brown with black head, yellow bill, legs and eye skin; white wing patch in flight.
+ausgre1|Small diving bird; breeding: dark with chestnut neck stripe and yellow face spot.
+greegr|Tall white egret; very long kinked neck; gape line runs past the eye.
+olbori1|Olive-green, streaked below, red eye and bill; rolling "orry-orry" call.
+spodov|Pinkish-brown dove with black collar dotted white.
+sackin1|Turquoise back, buff underparts, dark eye stripe.
+whfher1|Blue-grey heron with white face; yellow legs.
+whthon1|Small olive honeyeater; black head, white throat, white crescent over eye.
+aukpar1|Male scarlet head and body, green wings; female green head.
+whbscr1|Brown with white eyebrow and dark face; skulks in dense undergrowth.
+wbseag1|Large white-and-grey eagle; holds wings in a shallow V.
+y01193|Male: bright yellow, black head and breast band, white throat.
+spadro1|Glossy black with red eye and fish-shaped forked tail.
+rabeat1|Green with blue rump, black eye stripe, long central tail streamers.
+litfri1|Small friarbird with bare blue-grey face; no bill knob.
+scamyz1|Tiny; male brilliant red head and breast, black wings.
+whttre3|Brown with white throat; spirals up tree trunks.
+royspo1|White with black spoon-shaped bill; plumes when breeding.
+integr2|Medium egret; neck shorter than Great Egret; gape ends at the eye.
+ruffan13|Fanned rufous tail and rump; dark breast band; rainforest understorey.
+gohcis1|Tiny, streaky; breeding male golden head; buzzy call from grass tops.
+whikit1|Shaggy brown raptor; pale "M" under wings; whistling call.
+blkswa|Black swan with red bill; white wingtips in flight.
+silgul2|White gull with grey back, red bill and legs.
+stnibi1|Dark iridescent back, white below; straw-like neck plumes.
+yefhon1|Grey-brown with yellow stripe under the eye, edged black.
+varfai5|Breeding male: blue crown, chestnut shoulders, black breast.
+litegr|Slender white egret; black bill, yellow feet.
+brcdov1|Long rufous tail, rufous-brown body; rainforest edges.
+peadov1|Small, finely barred grey dove; soft "doodle-doo" call.
+tawgra3|Tawny with rufous crown; long tail; sings from reeds and tall grass.
+mistle1|Tiny; male glossy blue-black, red throat and undertail.
+eurcoo|All-black with white bill and white forehead shield.
+wheduc1|Dark brown diving duck; male has white eye; white undertail.
+dobfin1|Owl-faced; white face ringed black, two black breast bars.
+rocpig|Feral pigeon; grey with two black wing bars; varied colours.
+whtger1|Tiny; yellow below, white throat; sweet descending song.
+piesti1|Black and white; very long pink legs, needle bill.
+brotho1|Tiny brown bird, red eye, scalloped forehead, streaky throat.
+phecou2|Large and long-tailed; black breeding plumage; deep "oop-oop" call.
+fatcuc1|Grey above, rufous below, yellow eye ring; mournful trill.
+leafly2|Male lead-grey with glossy throat; female has orange throat.
+gretea1|Plain grey-brown duck with pale throat; red eye.
+vartri1|Black and white with buff underside; female browner.
+piecor1|Large cormorant; black and white with yellow-orange face skin.
+osprey|Brown above, white below, dark eye stripe; plunges for fish.
+litshr31|Rufous-brown with pale throat; rainforest songster.
+chbcuc2|Huge grey cuckoo with massive pale bill; loud screams. Spring visitor.
+faimar2|Rusty head and white rump; builds bottle-shaped mud nests.
+cocjac1|Walks on lily pads on long toes; red comb on forehead.
+wonpig1|Big blue-grey pigeon with white "V" across the breast.
+shbcuc1|Small; glossy green back, barred white underparts.
+tremar2|Small swallow with dusky white rump; square tail.
+bubrai1|Barred grey breast with buff band; chestnut nape and white eyebrow.
+labscr2|Plain olive-brown; long bill; no face pattern. Rainforest.
+whbwoo4|Grey hood, white body; perches in rows on wires.
+plwduc1|Pale brown duck with long cream plumes on flanks.
+asikoe3|Male glossy black with red eye; female brown spotted white. "Coo-ee" calls.
+grecor|Largest cormorant; black with white thigh patch when breeding.
+brakit1|Chestnut body, white head and breast. Coastal.
+broqua1|Small, round brown quail; finely barred and streaked.
+auskit1|White and grey with black shoulders; hovers over grass.
+strhon1|Grey-white head, dark streaked; pale throat.
+ytbcoc1|Black cockatoo with yellow cheek patch and yellow tail panels.
+spemon1|Rufous breast, black face mask, grey back.
+spopar1|Tiny; black with white spots; red rump.
+pacher1|Tall heron; white neck with spotted front.
+chbmun1|Chestnut breast with black band; grey crown; big bill.
+manger1|Tiny; pale below, red eye; sings in mangroves.
+pieoys1|Black and white shorebird; long red bill and red eye.
+combro1|Bronze-green wing patches, pale forehead; male pinkish breast.
+maggoo1|Black and white goose; knobbed head, orange legs.
+whhpig1|White head and underparts, dark back.
+dollar1|Dark blue-green with red bill; coin-sized pale spot on wing in flight.
+bruwat1|Grey-brown streaked honeyeater with no wattles; harsh calls.
+grecat1|Bright green with white spots; cat-like wailing call.
+blakit1|Dark brown raptor; forked tail it twists in flight.
+grcter1|Large tern with yellow bill and shaggy black crest.
+brucuc3|Plain grey with rusty breast; mournful falling call.
+tawfro1|Grey owl-like bird; wide mouth; freezes like a broken branch.
+chetea1|Male: glossy green head, chestnut body.
+blfdot1|Small plover; black eye mask and breast band; red bill.
+butkne1|Tall, grey-brown, big yellow eye; wailing night call.
+brogos1|Medium hawk; grey head, rufous-barred breast, yellow eye.
+forkin1|Royal blue with white belly and white spot in front of eye.
+strher1|Small grey heron with black crown; mangroves.
+belmin1|Olive-green with orange bill; constant bell-like "tink".
+yetscr1|Dark mask, yellow throat; rainforest floor.
+cicada1|Grey; female barred below; buzzy cicada-like call.
+caster1|Largest tern; massive red bill, black cap.
+gubter3|Stout black bill, black cap; dips to snatch prey.
+toppig1|Grey pigeon with a swept-back rusty crest; big flocks.
+satbow1|Male glossy violet-black with violet eye; female green.
+auspip2|Streaky brown ground bird; wags tail.
+souboo8|Small owl; "boo-book" call; dark eye patches.
+broger1|Tiny brown bird; white eyebrow; rainforest.
+aurwar1|Plain brown warbler; loud chattering song from reeds.
+faecur|Very large shorebird; extremely long downcurved bill.
+litlor1|Small green lorikeet with red face.
+noipit1|Colourful ground bird: black head, rufous crown, green back, blue wing spot.
+auskes1|Small rufous falcon; hovers with fanned tail.
+blfmon1|Grey with black face, rufous belly.
+weteag1|Huge dark eagle with long wedge-shaped tail.
+regbow1|Male black with brilliant golden-yellow head and wings.

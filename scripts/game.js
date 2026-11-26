@@ -1,0 +1,345 @@
+const MODES = {
+  photo: {label:'Normal', pts:[4,3,2,1], clues:['sci','call','choices'], desc:"Name the bird from its photos. Up to three clues: scientific name, call, then four choices."},
+  call:  {label:'Calls only', pts:[3,2,1], clues:['sci','choices'], desc:"Name the bird from its call. Two clues: scientific name, then four choices."},
+  choice:{label:'Multiple choice', pts:[1], clues:[], desc:"Pick the right name from four similar birds. One point each."},
+};
+const PACKS = { common:{label:'SE regulars', desc:"The 60 birds you're most likely to see in South East Queensland."},
+                all:{label:'All of SE', desc:'All 150 regularly recorded South East Queensland species.'} };
+const HABITATS = { any:'Any', W:'Wetlands', C:'Coast & mangroves', R:'Rainforest', B:'Bushland', U:'Gardens & suburbs', O:'Open country' };
+const DEFAULTS = {difficulty:'easy', mode:'photo', count:10, pack:'common', habitat:'any', autoplay:'on'};
+let S = {...DEFAULTS};
+try { S = {...DEFAULTS, ...(JSON.parse(localStorage.getItem('ntb-settings')||'{}')||{})}; } catch(e) {}
+if(!MODES[S.mode]) S.mode='photo'; if(!PACKS[S.pack]) S.pack='common'; if(!HABITATS[S.habitat]) S.habitat='any';
+function saveSettings(){ try { localStorage.setItem('ntb-settings', JSON.stringify(S)); } catch(e) {} }
+let BIRDS = [], round = null;
+let mode = S.mode, pack = S.pack, ROUND = S.count;
+function applySettings(){ mode=S.mode; pack=S.pack; ROUND=S.count; saveSettings(); }
+const PTS = () => MODES[mode].pts;
+
+// Spaced repetition (Leitner boxes), saved in this browser only
+const BOX_WEIGHT = [3, 8, 4, 2, 1, 0.4]; // box 0 = never seen, 1 = just missed ... 5 = mastered
+let SR = {};
+try { SR = JSON.parse(localStorage.getItem('ntb-sr') || '{}') || {}; } catch(e) { SR = {}; }
+const srKey = (b,m=mode) => m+':'+b.code;
+const boxOf = (b,m=mode) => (SR[srKey(b,m)]||{}).box || 0;
+function srUpdate(b, ok, used){
+  const k=srKey(b), cur=boxOf(b);
+  const box = !ok ? 1 : used===0 ? Math.min(5, Math.max(cur,1)+1) : used===1 ? Math.max(cur,2) : Math.max(1, Math.min(cur,2));
+  const prev=SR[k]||{};
+  SR[k]={box, seen:(prev.seen||0)+1, miss:(prev.miss||0)+(ok?0:1), last:Date.now()};
+  try { localStorage.setItem('ntb-sr', JSON.stringify(SR)); } catch(e) {}
+}
+let LOG = [];
+try { LOG = JSON.parse(localStorage.getItem('ntb-log') || '[]') || []; } catch(e) { LOG = []; }
+function logGame(entry){ LOG.push(entry); try { localStorage.setItem('ntb-log', JSON.stringify(LOG)); } catch(e) {} }
+function weightedPick(list,n){
+  const out=[], rest=[...list];
+  while(out.length<n && rest.length){
+    const w=rest.map(b=>BOX_WEIGHT[boxOf(b)]), tot=w.reduce((a,c)=>a+c,0);
+    let x=Math.random()*tot, i=0; while(i<rest.length-1 && (x-=w[i])>0) i++;
+    out.push(rest.splice(i,1)[0]);
+  }
+  return out;
+}
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const norm = s => s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^a-z]/g,'');
+const words = s => s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').split(/[^a-z']+/).map(w=>w.replace(/'/g,'')).filter(Boolean);
+function lev(a,b){const m=a.length,n=b.length,d=Array.from({length:m+1},(_,i)=>[i]);for(let j=1;j<=n;j++)d[0][j]=j;
+  for(let i=1;i<=m;i++)for(let j=1;j<=n;j++)d[i][j]=Math.min(d[i-1][j]+1,d[i][j-1]+1,d[i-1][j-1]+(a[i-1]===b[j-1]?0:1));return d[m][n];}
+const tol = t => t.length>12 ? 2 : 1;
+const names = b => [b.name, ...(b.alt||[])];
+function matches(guess,b){const g=norm(guess); if(!g) return false;
+  return names(b).some(n=>{const t=norm(n); return lev(g,t)<=tol(t);});}
+const wordHit = (w,list) => list.find(x => x===w || (x.length>4 && lev(w,x)<=1));
+
+// Feedback for a wrong guess: how close was it?
+function feedback(guess,b){
+  if(S.difficulty==='hard') return {close:false, text:'Wrong. Try again or take a clue.'};
+  const g=norm(guess), gw=words(guess);
+  let best=null;
+  for(const n of names(b)){
+    const tw=words(n), t=norm(n);
+    const hits=gw.filter(w=>wordHit(w,tw));
+    const missing=tw.filter(w=>!wordHit(w,gw));
+    const extra=gw.filter(w=>!wordHit(w,tw));
+    const r={n,hits,missing,extra,dist:lev(g,t),len:t.length};
+    if(!best || r.hits.length>best.hits.length || (r.hits.length===best.hits.length && r.dist<best.dist)) best=r;
+  }
+  const other = BIRDS.find(x=>x.code!==b.code && names(x).some(n=>lev(g,norm(n))<=tol(norm(n))));
+  if(best.hits.length && !best.extra.length && best.missing.length)
+    return {close:true, text: best.missing.length===1 ? 'So close! Everything you typed is right, but the name has one more word in it.'
+                                                    : `Getting warmer: “${best.hits.join(' ')}” is right, but the name has ${best.missing.length} more words.`};
+  if(best.hits.length && !best.missing.length && best.extra.length)
+    return {close:true, text:`Very close. You have the whole name, plus ${best.extra.length===1?'a word':'some words'} that shouldn't be there.`};
+  if(best.dist<=Math.max(3,Math.round(best.len*0.25)))
+    return {close:true, text:'Very close. Check your spelling.'};
+  if(other && other.family===b.family)
+    return {close:true, text:`${other.name} is the right family, but not this bird.`};
+  if(best.hits.length)
+    return {close:true, text:`Getting warmer: “${best.hits.join(' ')}” is part of the name.`};
+  if(other) return {close:false, text:`Not a ${other.name}. Try again or take a clue.`};
+  return {close:false, text:'Not quite. Try again or take a clue.'};
+}
+
+const shuffle = a => { a=[...a]; for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]];} return a; };
+const pool = () => (pack==='common' ? BIRDS.filter(b=>b.rank<=60) : BIRDS).filter(b=>(mode!=='call'||b.sound) && (S.habitat==='any'||(b.hab||[]).includes(S.habitat)));
+
+function similar(bird){
+  const others = BIRDS.filter(b=>b.code!==bird.code);
+  const fam = shuffle(others.filter(b=>b.family===bird.family));
+  const ord = shuffle(others.filter(b=>b.order===bird.order && b.family!==bird.family));
+  const rest = shuffle(others.filter(b=>b.order!==bird.order));
+  return shuffle([bird, ...[...fam,...ord,...rest].slice(0,3)]);
+}
+
+function hideName(text,b){
+  let t=text||'';
+  const parts=[...names(b), ...names(b).flatMap(n=>n.split(/[\s-]/)).filter(w=>w.length>3)];
+  for(const w of parts) t=t.replace(new RegExp(w.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'s?','gi'),'▢▢▢');
+  return t;
+}
+
+function birdOfDay(){
+  const now=new Date(), day=Math.floor((Date.UTC(now.getFullYear(),now.getMonth(),now.getDate()))/864e5);
+  return BIRDS[(day*37)%BIRDS.length];
+}
+const summary = () => [`${Math.min(ROUND,pool().length)} birds`, MODES[mode].label, PACKS[pack].label+(S.habitat==='any'?'':' ('+HABITATS[S.habitat]+')'), S.difficulty==='hard'?'Hard':'Easy'].join(' · ');
+function home(){
+  const bd=birdOfDay();
+  $('#app').innerHTML = `
+  <div><p class="eyebrow">Bird memory game</p><h1>Name That Bird</h1></div>
+  <div class="panel">
+    <div class="row"><button class="primary play" id="start">Play</button><button id="settings">Settings</button>${LOG.length?'<button id="hist">History</button>':''}</div>
+    <p class="summary">${esc(summary())}</p>
+    ${progressLine()}
+  </div>
+  <div class="panel botd">
+    <p class="eyebrow">Bird of the day</p>
+    ${carousel(bd)}
+    <div><h2>${esc(bd.name)}</h2><span class="sci">${esc(bd.sci)} · ${esc(bd.family)}</span></div>
+    ${bd.sound?`<audio controls preload="none" src="${esc(bd.sound)}"></audio>`:''}
+    ${infoCard(bd)}
+  </div>`;
+  wireCarousel(bd);
+  wireReset(home);
+  const h=$('#hist'); if(h) h.onclick=history;
+  $('#settings').onclick=settings;
+  $('#start').onclick=startRound;
+}
+
+function seg(id,label,opts,val,note){
+  return `<fieldset class="setting"><legend>${label}</legend>
+    <div class="seg" role="group" aria-label="${label}">${opts.map(([v,l,dis])=>`<button data-set="${id}" data-v="${v}" aria-pressed="${String(val)===String(v)}" ${dis?'disabled':''}>${l}</button>`).join('')}</div>
+    ${note?`<p class="credit">${note}</p>`:''}</fieldset>`;
+}
+function settings(){
+  $('#app').innerHTML = `
+  <div><p class="eyebrow">Name That Bird</p><h1>Settings</h1></div>
+  <div class="panel">
+    ${seg('difficulty','Difficulty',[['easy','Easy'],['hard','Hard']],S.difficulty,
+      S.difficulty==='hard'?'You get 3 guesses per bird with no hints about how close you were, and photos lose their male, female and juvenile labels until you answer.':'Wrong guesses tell you how close you were, like a missing word or a spelling slip.')}
+    ${seg('mode','Game mode',Object.entries(MODES).map(([k,m])=>[k,m.label]),S.mode,MODES[S.mode].desc)}
+    ${seg('count','Birds per round',[[10,'10'],[20,'20'],[30,'30']],S.count)}
+    ${seg('pack','Region',[...Object.entries(PACKS).map(([k,p])=>[k,p.label]),['more','More to come',true]],S.pack,PACKS[S.pack].desc)}
+    ${seg('habitat','Habitat',Object.entries(HABITATS),S.habitat, (()=>{const n=pool().length; return S.habitat==='any'?'Birds from every habitat.':`${n} birds in this region${mode==='call'?' with calls':''} are found in ${HABITATS[S.habitat].toLowerCase()}.${n<ROUND?` Rounds will be ${n} birds long.`:''}`;})())}
+    ${seg('autoplay','Autoplay calls',[['on','On'],['off','Off']],S.autoplay, S.autoplay==='on'?'Calls start playing as soon as they appear.':'Press play to hear each call.')}
+    ${seg('practice','Practice mode',[['off','Off'],['on','Coming soon',true]],'off','Practice mode is still being designed.')}
+    <div class="row"><button class="primary" id="done">Done</button><button class="link" id="defaults">Restore defaults</button></div>
+  </div>`;
+  document.querySelectorAll('[data-set]').forEach(b=>b.onclick=()=>{
+    const k=b.dataset.set; if(k==='practice') return;
+    S[k]= k==='count' ? +b.dataset.v : b.dataset.v; applySettings(); settings(); });
+  $('#done').onclick=home;
+  $('#defaults').onclick=()=>{ S={...DEFAULTS}; applySettings(); settings(); };
+}
+
+function progressLine(){
+  const p=pool(), seen=p.filter(b=>boxOf(b)>0).length, known=p.filter(b=>boxOf(b)>=4).length, miss=p.filter(b=>boxOf(b)===1).length;
+  if(!seen) return '';
+  return `<div class="stats"><span><b>${known}</b> of ${p.length} known</span><span><b>${miss}</b> to revisit</span><span><b>${p.length-seen}</b> not seen yet</span>
+    <button class="link" id="reset">Reset progress</button></div><p class="credit" style="margin:0">Progress for ${esc(MODES[mode].label.toLowerCase())} mode, ${esc(PACKS[pack].label)}.</p>`;
+}
+function wireReset(after){
+  const rs=$('#reset'); if(!rs) return;
+  rs.onclick=()=>{ if(rs.dataset.armed){ for(const k of Object.keys(SR)) if(k.startsWith(mode+':')) delete SR[k];
+      try{localStorage.setItem('ntb-sr',JSON.stringify(SR));}catch(e){} after(); } else { rs.dataset.armed=1; rs.textContent='Tap again to reset'; } };
+}
+function startRound(){
+  applySettings();
+  if(!pool().length){ settings(); return; }
+  round = { birds: weightedPick(pool(),ROUND), i:0, results:[] };
+  showBird();
+}
+
+function carousel(b,hideLabels=false){
+  const n=b.nPhotos||1;
+  return `<div class="photo" id="ph" data-k="0" ${hideLabels?'data-hl="1"':''}>
+      <div class="strip" style="width:${n*100}%"><img src="${esc(b.strip)}" alt="Photos of the mystery bird" draggable="false"></div>
+      <span class="tag" ${(b.photos[0]||{}).label&&!hideLabels?'':'hidden'}>${esc((b.photos[0]||{}).label)}</span>
+      ${n>1?`<button class="nav prev" aria-label="Previous photo">‹</button><button class="nav next" aria-label="Next photo">›</button>
+      <div class="dots">${Array.from({length:n},(_,k)=>`<i class="${k?'':'on'}"></i>`).join('')}</div>`:''}
+    </div>`;
+}
+function wireCarousel(b){
+  const n=b.nPhotos||1, ph=$('#ph'); if(!ph) return; if(n<2){ ph._go=()=>{const t=ph.querySelector('.tag'); t.hidden=!(b.photos[0]||{}).label||!!ph.dataset.hl;}; return; }
+  const go=k=>{k=(k+n)%n; ph.dataset.k=k; ph.querySelector('.strip').style.transform=`translateX(${-k*100/n}%)`;
+    ph.querySelectorAll('.dots i').forEach((d,j)=>d.classList.toggle('on',j===k));
+    const t=ph.querySelector('.tag'), l=(b.photos[k]||{}).label; t.textContent=l||''; t.hidden=!l||!!ph.dataset.hl;};
+  ph._go=go;
+  ph.querySelector('.prev').onclick=()=>go(+ph.dataset.k-1);
+  ph.querySelector('.next').onclick=()=>go(+ph.dataset.k+1);
+  let x0=null;
+  ph.addEventListener('pointerdown',e=>{x0=e.clientX;});
+  ph.addEventListener('pointerup',e=>{if(x0===null)return; const dx=e.clientX-x0; x0=null; if(Math.abs(dx)>40) go(+ph.dataset.k+(dx<0?1:-1));});
+}
+
+function showBird(){
+  const b = round.birds[round.i];
+  const st = round.cur = { clues:0, done:false, choices:null, refund:0 };
+  $('#app').innerHTML = `
+  <div class="topbar"><p class="eyebrow">Bird ${round.i+1} of ${round.birds.length}</p><span class="score">${round.results.reduce((s,r)=>s+r.pts,0)} pts</span></div>
+  <div class="progress">${round.birds.map((_,k)=>`<i class="${k<round.i?'done':k===round.i?'now':''}"></i>`).join('')}</div>
+  <div class="panel">
+    ${mode!=='call' ? carousel(b, S.difficulty==='hard') : `<div class="listen"><span class="eyebrow">Listen</span><audio controls ${S.autoplay==='on'?'autoplay':''} src="${esc(b.sound)}"></audio></div>`}
+ ${mode==='choice'?'':`<form class="guess" id="gf" autocomplete="off"><input id="g" placeholder="${S.difficulty==='hard'?'What\'s this bird? (3 guesses)':'What\'s this bird?'}" aria-label="Bird name"><button class="primary">Guess</button></form>`}
+    <p class="msg" id="msg" aria-live="polite" ${mode==='choice'?'hidden':''}></p>
+    <div class="clues" ${mode==='choice'?'hidden':''} style="grid-template-columns:repeat(${MODES[mode].clues.length},1fr)">
+      ${MODES[mode].clues.map((c,k)=>`<button data-c="${k+1}" ${k?'disabled':''}><span>${{sci:'Scientific name',call:'🔊 Call',choices:'Four choices'}[c]}</span><small>−1 point</small></button>`).join('')}
+    </div>
+    <div id="cluebox" style="display:flex;flex-direction:column;gap:12px"></div>
+    <div class="row" ${mode==='choice'?'hidden':''}><button id="skip">Give up</button></div>
+  </div>`;
+  if(mode!=='call') wireCarousel(b);
+  $('#skip').onclick=()=>finish(false);
+  document.querySelectorAll('.clues button').forEach(btn=>btn.onclick=()=>clue(+btn.dataset.c));
+  if(mode==='choice'){ showChoices(b,'Which bird is this?'); return; }
+  $('#g').focus();
+  $('#gf').onsubmit = e => { e.preventDefault(); if(st.done) return;
+    const v=$('#g').value; if(!v.trim()) return;
+    if(matches(v,b)) return finish(true);
+    if(S.difficulty==='hard'){ st.wrong=(st.wrong||0)+1; const left=3-st.wrong;
+      if(left<=0) return finish(false);
+      const m=$('#msg'); m.textContent=`Wrong. ${left} guess${left===1?'':'es'} left.`; m.classList.remove('close'); $('#g').select(); return; }
+    const f=feedback(v,b), m=$('#msg'); m.textContent=f.text; m.classList.toggle('close',f.close); $('#g').select(); };
+}
+
+function clue(n){
+  const b=round.birds[round.i], st=round.cur; if(st.done||n!==st.clues+1) return;
+  st.clues=n;
+  document.querySelectorAll('.clues button').forEach(btn=>{const c=+btn.dataset.c; btn.disabled=c!==st.clues+1; if(c<=st.clues) btn.classList.add('used');});
+  const d=document.createElement('div'); d.className='clue';
+  const kind=MODES[mode].clues[n-1];
+  if(kind==='sci'){
+    d.innerHTML = `<span class="eyebrow">Scientific name</span><span class="sciclue"><i>${esc(b.sci)}</i></span><span>Family: ${esc(hideName(b.family,b))}</span>`;
+  } else if(kind==='call'){
+    d.innerHTML = b.sound ? `<span class="eyebrow">Call</span><audio controls ${S.autoplay==='on'?'autoplay':''} src="${esc(b.sound)}"></audio>`
+                          : `<span class="eyebrow">Call</span><span>No recording for this bird yet, so this clue is free.</span>`;
+    if(!b.sound) st.refund=1;
+  } else { showChoices(b,'Which one is it?'); return; }
+  $('#cluebox').appendChild(d);
+}
+function showChoices(b,title){
+  const st=round.cur, d=document.createElement('div'); d.className='clue';
+  st.choices = similar(b);
+  d.innerHTML = `<span class="eyebrow">${title}</span><div class="choices">${st.choices.map((c,k)=>`<button data-k="${k}">${esc(c.name)}</button>`).join('')}</div>`;
+  d.querySelectorAll('.choices button').forEach(btn=>btn.onclick=()=>{
+    const pick=st.choices[+btn.dataset.k]; d.querySelectorAll('.choices button').forEach(x=>x.disabled=true);
+    btn.classList.add(pick.code===b.code?'right':'wrong');
+    if(pick.code!==b.code){ const r=d.querySelector(`[data-k="${st.choices.indexOf(b)}"]`); if(r) r.classList.add('right'); }
+    finish(pick.code===b.code);
+  });
+  $('#cluebox').appendChild(d);
+}
+
+function infoCard(b){
+  const credits=[...(b.photos||[]).map((p,k)=>`Photo ${k+1}${p.label?' ('+esc(p.label.toLowerCase())+')':''}: ${esc(p.by)} via iNaturalist`),
+    b.sound?`Call: ${esc(b.soundBy)} via xeno-canto (${esc(b.soundLic)})`:''].filter(Boolean).join('<br>');
+  return `<div class="info">
+    <dl>
+      ${b.id?`<dt>Key features</dt><dd class="keyf">${esc(b.id)}</dd>`:''}
+      <dt>Where</dt><dd>${esc(b.where)}${b.hab?`<br><span class="credit">Habitat: ${esc(b.hab.map(h=>HABITATS[h]).join(', '))}</span>`:''}</dd>
+      <dt>What</dt><dd>${esc(b.desc)}</dd>
+      ${b.alt&&b.alt.length?`<dt>Also</dt><dd>${esc(b.alt.join(', '))}</dd>`:''}
+    </dl>
+    <span class="credit">${credits}<br>Description: Wikipedia (CC BY-SA)</span>
+  </div>`;
+}
+
+function finish(ok){
+  const b=round.birds[round.i], st=round.cur; if(st.done) return; st.done=true;
+  const used = mode==='choice' ? 0 : Math.max(0, st.clues - st.refund);
+  const pts = ok ? PTS()[Math.min(used,PTS().length-1)] : 0;
+  round.results.push({bird:b, ok, pts, clues:st.clues});
+  srUpdate(b, ok, used);
+  document.querySelectorAll('.clues button, #gf button, #g').forEach(x=>x.disabled=true); $('#skip').hidden=true;
+  const ph=$('#ph'); if(ph && ph.dataset.hl){ delete ph.dataset.hl; ph._go && ph._go(+ph.dataset.k); }
+  if(round.i+1<round.birds.length){ const nb=round.birds[round.i+1]; if(nb.strip) new Image().src=nb.strip; }
+  const r=document.createElement('div'); r.className='result '+(ok?'ok':'no');
+  r.innerHTML = `<span class="eyebrow">${ok?`Correct · +${pts} pt${pts===1?'':'s'}`:'The answer was'}</span><h2>${esc(b.name)}</h2><span class="sci">${esc(b.sci)} · ${esc(b.family)}</span>
+    ${mode==='call' ? carousel(b) : ''}
+    ${infoCard(b)}
+    <div class="row"><button class="primary" id="next">${round.i+1<round.birds.length?'Next bird':'See results'}</button></div>`;
+  $('#cluebox').after(r); $('#msg').textContent='';
+  if(mode==='call') wireCarousel(b);
+  $('#next').focus({preventScroll:true}); r.scrollIntoView({behavior:'smooth',block:'nearest'});
+  $('#next').onclick=()=>{ round.i++; round.i<round.birds.length?showBird():results(); window.scrollTo(0,0); };
+}
+
+function results(){
+  const N=round.birds.length, total=round.results.reduce((s,r)=>s+r.pts,0), max=N*PTS()[0];
+  if(!round.logged){ round.logged=true; logGame({t:Date.now(), mode, pack, difficulty:S.difficulty, score:total, max, named:round.results.filter(r=>r.ok).length, n:N, habitat:S.habitat,
+    clueless:round.results.filter(r=>r.ok&&r.clues===0).length, missed:round.results.filter(r=>!r.ok).map(r=>r.bird.code)}); }
+  $('#app').innerHTML = `
+  <div><p class="eyebrow">Round complete</p><h1>Results</h1></div>
+  <div class="panel">
+    <div class="row" style="gap:16px"><span class="big">${total}</span><span>out of ${max} points<br>${round.results.filter(r=>r.ok).length} of ${N} birds named</span></div>
+    <table>${round.results.map(r=>`<tr><td>${r.ok?'✓':'✗'}</td><td>${esc(r.bird.name)}${mode==='choice'?'':`<br><span class="credit">${r.clues?`${r.clues} clue${r.clues>1?'s':''}`:'no clues'}</span>`}</td><td class="n">${r.pts}</td></tr>`).join('')}</table>
+    <p class="credit">Missed birds will turn up more often in your next rounds.</p>
+    ${progressLine()}
+    <div class="row"><button class="primary" id="again">Play again</button><button id="home">Home</button><button id="hist">Your history</button></div>
+  </div>`;
+  $('#again').onclick=startRound; $('#home').onclick=home; $('#hist').onclick=history; wireReset(home);
+}
+
+const fmtDate = t => new Date(t).toLocaleDateString(undefined,{day:'numeric',month:'short'});
+function trendChart(games){
+  const W=360,H=200,L=38,R=10,T=12,B=26, n=games.length;
+  if(n<2) return '<p class="credit">Play another round to see your trend.</p>';
+  const x=i=>L+(n===1?0:i*(W-L-R)/(n-1)), y=v=>T+(1-v)*(H-T-B);
+  const pct=g=>g.score/g.max;
+  const avg=games.map((g,i)=>{const w=games.slice(Math.max(0,i-4),i+1);return w.reduce((a,c)=>a+pct(c),0)/w.length;});
+  const grid=[0,.25,.5,.75,1].map(v=>`<line x1="${L}" x2="${W-R}" y1="${y(v)}" y2="${y(v)}" class="gl"/><text x="${L-6}" y="${y(v)+4}" text-anchor="end" class="ax">${v*100}%</text>`).join('');
+  const dots=games.map((g,i)=>`<circle cx="${x(i)}" cy="${y(pct(g))}" r="4" class="${{call:'dc',choice:'dm'}[g.mode]||'dp'}"><title>${fmtDate(g.t)} · ${(MODES[g.mode]||MODES.photo).label} · ${g.score}/${g.max}</title></circle>`).join('');
+  const path='M'+avg.map((v,i)=>`${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(' L');
+  const ticks=[0,Math.floor((n-1)/2),n-1].filter((v,i,a)=>a.indexOf(v)===i).map(i=>`<text x="${x(i)}" y="${H-6}" text-anchor="${i===0?'start':i===n-1?'end':'middle'}" class="ax">Game ${i+1}</text>`).join('');
+  return `<div class="chart"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Score per game, with a 5-game average line">${grid}<path d="${path}" class="avg"/>${dots}${ticks}</svg></div>
+    <div class="legend"><span><i class="dp"></i>Normal</span><span><i class="dc"></i>Calls only</span><span><i class="dm"></i>Multiple choice</span><span><i class="ln"></i>5-game average</span></div>`;
+}
+function history(){
+  const games=LOG.slice(-60), last10=LOG.slice(-10);
+  const avg=a=>a.length?Math.round(100*a.reduce((s,g)=>s+g.score/g.max,0)/a.length):0;
+  const best=LOG.reduce((b,g)=>!b||g.score/g.max>b.score/b.max?g:b,null);
+  const misses=Object.entries(SR).filter(([k,v])=>v.miss).map(([k,v])=>({b:BIRDS.find(x=>x.code===k.split(':')[1]),m:k.split(':')[0],...v}))
+    .filter(r=>r.b).sort((a,c)=>c.miss-a.miss||c.last-a.last).slice(0,8);
+  $('#app').innerHTML = `
+  <div><p class="eyebrow">Your history</p><h1>${LOG.length} game${LOG.length===1?'':'s'} played</h1></div>
+  <div class="panel">
+    <div class="stats big3">
+      <span><b>${avg(last10)}%</b>average, last 10 games</span>
+      <span><b>${avg(LOG)}%</b>average, all games</span>
+      <span><b>${best?best.score+'/'+best.max:'–'}</b>best round${best?' ('+(MODES[best.mode]||MODES.photo).label.toLowerCase()+')':''}</span>
+    </div>
+    <h2 class="sub">Score per game</h2>
+    ${trendChart(games)}
+    ${misses.length?`<h2 class="sub">Birds you miss most</h2><table>${misses.map(r=>`<tr><td>${esc(r.b.name)}<br><span class="credit">${(MODES[r.m]||MODES.photo).label}</span></td><td class="n">${r.miss} miss${r.miss>1?'es':''}</td></tr>`).join('')}</table>`:''}
+    <h2 class="sub">Recent games</h2>
+    <table>${LOG.slice(-10).reverse().map(g=>`<tr><td>${fmtDate(g.t)}</td><td>${(MODES[g.mode]||MODES.photo).label}<br><span class="credit">${(PACKS[g.pack]||PACKS.common).label}${g.n?' · '+g.n+' birds':''}${g.difficulty==='hard'?' · Hard':''}</span></td><td class="n">${g.score}/${g.max}</td></tr>`).join('')}</table>
+    <p class="credit">History is saved in this browser only, so it won't follow you to another device yet.</p>
+    <div class="row"><button class="primary" id="home">Back</button></div>
+  </div>`;
+  $('#home').onclick=home;
+}
+
+fetch('birds.json').then(r=>r.json()).then(d=>{BIRDS=d; home();})
+  .catch(()=>{$('#app').innerHTML='<p class="msg">The bird list could not load. Refresh the page to try again.</p>';});
