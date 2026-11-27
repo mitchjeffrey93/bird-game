@@ -126,6 +126,7 @@ button.play{font-size:1.15rem;padding:.65em 2em}
 .botd h2{font-size:1.4rem}
 .botd audio{width:100%}
 .info dd.keyf{font-weight:700}
+.regsel{font:inherit;font-size:1rem;padding:.55em 2.2em .55em .8em;border:1.5px solid var(--line);border-radius:12px;background:var(--card);color:inherit;max-width:100%;appearance:none;-webkit-appearance:none;background-image:linear-gradient(45deg,transparent 50%,currentColor 50%),linear-gradient(135deg,currentColor 50%,transparent 50%);background-position:calc(100% - 18px) 55%,calc(100% - 12px) 55%;background-size:6px 6px;background-repeat:no-repeat}
 </style>
 
 <div class="wrap" id="app">
@@ -138,13 +139,21 @@ const MODES = {
   call:  {label:'Calls only', pts:[3,2,1], clues:['sci','choices'], desc:"Name the bird from its call. Two clues: scientific name, then four choices."},
   choice:{label:'Multiple choice', pts:[1], clues:[], desc:"Pick the right name from four similar birds. One point each."},
 };
-const PACKS = { common:{label:'SE regulars', desc:"The 60 birds you're most likely to see in South East Queensland."},
-                all:{label:'All of SE', desc:'All 150 regularly recorded South East Queensland species.'} };
+const REGIONS = [
+  ['QLD','seq','SE Queensland'],['QLD','wettropics','Wet Tropics & Cairns'],['QLD','outbackqld','Outback Queensland'],
+  ['NSW','sydney','Sydney & Central Coast'],['NSW','northcoast','NSW North Coast'],['NSW','inlandnsw','Inland NSW'],['ACT','canberra','Canberra & Southern Highlands'],
+  ['VIC','melbourne','Melbourne & Port Phillip'],['VIC','regionalvic','Regional Victoria'],['TAS','tas','Tasmania'],
+  ['SA','adelaide','Adelaide & surrounds'],['SA','outbacksa','Outback SA'],['WA','perth','Perth & South-West'],['WA','kimberley','Kimberley & Pilbara'],
+  ['NT','topend','Top End'],['NT','redcentre','Red Centre']];
+const REGION_NAME = Object.fromEntries(REGIONS.map(r=>[r[1],r[2]]));
+const PACKS = { common:{label:'Regulars', desc:r=>`The 60 birds you're most likely to see in ${REGION_NAME[r]}.`},
+                all:{label:'All birds', desc:r=>`All ${BIRDS.filter(b=>b.reg&&b.reg[r]).length} regularly recorded species in ${REGION_NAME[r]}.`} };
+const packLabel = (p,r) => `${REGION_NAME[r]||REGION_NAME.seq}, ${(PACKS[p]||PACKS.common).label.toLowerCase()}`;
 const HABITATS = { any:'Any', W:'Wetlands', C:'Coast & mangroves', R:'Rainforest', B:'Bushland', U:'Gardens & suburbs', O:'Open country' };
-const DEFAULTS = {difficulty:'easy', mode:'photo', count:10, pack:'common', habitat:'any', autoplay:'on'};
+const DEFAULTS = {difficulty:'easy', mode:'photo', count:10, pack:'common', region:'seq', habitat:'any', autoplay:'on'};
 let S = {...DEFAULTS};
 try { S = {...DEFAULTS, ...(JSON.parse(localStorage.getItem('ntb-settings')||'{}')||{})}; } catch(e) {}
-if(!MODES[S.mode]) S.mode='photo'; if(!PACKS[S.pack]) S.pack='common'; if(!HABITATS[S.habitat]) S.habitat='any';
+if(!MODES[S.mode]) S.mode='photo'; if(!PACKS[S.pack]) S.pack='common'; if(!HABITATS[S.habitat]) S.habitat='any'; if(!REGION_NAME[S.region]) S.region='seq';
 function saveSettings(){ try { localStorage.setItem('ntb-settings', JSON.stringify(S)); } catch(e) {} }
 let BIRDS = [], round = null;
 let mode = S.mode, pack = S.pack, ROUND = S.count;
@@ -218,10 +227,12 @@ function feedback(guess,b){
 }
 
 const shuffle = a => { a=[...a]; for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]];} return a; };
-const pool = () => (pack==='common' ? BIRDS.filter(b=>b.rank<=60) : BIRDS).filter(b=>(mode!=='call'||b.sound) && (S.habitat==='any'||(b.hab||[]).includes(S.habitat)));
+const inRegion = (r=S.region) => BIRDS.filter(b=>b.reg&&b.reg[r]).map(b=>Object.assign(b,{rank:b.reg[r].r, where:b.reg[r].w}));
+const pool = () => (pack==='common' ? inRegion().filter(b=>b.rank<=60) : inRegion()).filter(b=>(mode!=='call'||b.sound) && (S.habitat==='any'||(b.hab||[]).includes(S.habitat)));
 
 function similar(bird){
-  const others = BIRDS.filter(b=>b.code!==bird.code);
+  const local = BIRDS.filter(b=>b.code!==bird.code && b.reg && b.reg[S.region]);
+  const others = local.length>=20 ? local : BIRDS.filter(b=>b.code!==bird.code);
   const fam = shuffle(others.filter(b=>b.family===bird.family));
   const ord = shuffle(others.filter(b=>b.order===bird.order && b.family!==bird.family));
   const rest = shuffle(others.filter(b=>b.order!==bird.order));
@@ -237,9 +248,9 @@ function hideName(text,b){
 
 function birdOfDay(){
   const now=new Date(), day=Math.floor((Date.UTC(now.getFullYear(),now.getMonth(),now.getDate()))/864e5);
-  return BIRDS[(day*37)%BIRDS.length];
+  const L=inRegion(); return L[(day*37)%L.length];
 }
-const summary = () => [`${Math.min(ROUND,pool().length)} birds`, MODES[mode].label, PACKS[pack].label+(S.habitat==='any'?'':' ('+HABITATS[S.habitat]+')'), S.difficulty==='hard'?'Hard':'Easy'].join(' · ');
+const summary = () => [`${Math.min(ROUND,pool().length)} birds`, MODES[mode].label, packLabel(pack,S.region)+(S.habitat==='any'?'':' ('+HABITATS[S.habitat]+')'), S.difficulty==='hard'?'Hard':'Easy'].join(' · ');
 function home(){
   const bd=birdOfDay();
   $('#app').innerHTML = `
@@ -276,12 +287,16 @@ function settings(){
       S.difficulty==='hard'?'You get 3 guesses per bird with no hints about how close you were, and photos lose their male, female and juvenile labels until you answer.':'Wrong guesses tell you how close you were, like a missing word or a spelling slip.')}
     ${seg('mode','Game mode',Object.entries(MODES).map(([k,m])=>[k,m.label]),S.mode,MODES[S.mode].desc)}
     ${seg('count','Birds per round',[[10,'10'],[20,'20'],[30,'30']],S.count)}
-    ${seg('pack','Region',[...Object.entries(PACKS).map(([k,p])=>[k,p.label]),['more','More to come',true]],S.pack,PACKS[S.pack].desc)}
+    <fieldset class="setting"><legend>Region</legend>
+      <select id="region" class="regsel">${[...new Set(REGIONS.map(r=>r[0]))].map(st=>`<optgroup label="${st}">${REGIONS.filter(r=>r[0]===st).map(([,k,n])=>{const ok=BIRDS.some(b=>b.reg&&b.reg[k]);return `<option value="${k}" ${S.region===k?'selected':''} ${ok?'':'disabled'}>${esc(n)}${ok?'':' (coming soon)'}</option>`;}).join('')}</optgroup>`).join('')}</select>
+    </fieldset>
+    ${seg('pack','Birds',Object.entries(PACKS).map(([k,p])=>[k,p.label]),S.pack,PACKS[S.pack].desc(S.region))}
     ${seg('habitat','Habitat',Object.entries(HABITATS),S.habitat, (()=>{const n=pool().length; return S.habitat==='any'?'Birds from every habitat.':`${n} birds in this region${mode==='call'?' with calls':''} are found in ${HABITATS[S.habitat].toLowerCase()}.${n<ROUND?` Rounds will be ${n} birds long.`:''}`;})())}
     ${seg('autoplay','Autoplay calls',[['on','On'],['off','Off']],S.autoplay, S.autoplay==='on'?'Calls start playing as soon as they appear.':'Press play to hear each call.')}
     ${seg('practice','Practice mode',[['off','Off'],['on','Coming soon',true]],'off','Practice mode is still being designed.')}
     <div class="row"><button class="primary" id="done">Done</button><button class="link" id="defaults">Restore defaults</button></div>
   </div>`;
+  $('#region').onchange=e=>{ S.region=e.target.value; applySettings(); settings(); };
   document.querySelectorAll('[data-set]').forEach(b=>b.onclick=()=>{
     const k=b.dataset.set; if(k==='practice') return;
     S[k]= k==='count' ? +b.dataset.v : b.dataset.v; applySettings(); settings(); });
@@ -293,7 +308,7 @@ function progressLine(){
   const p=pool(), seen=p.filter(b=>boxOf(b)>0).length, known=p.filter(b=>boxOf(b)>=4).length, miss=p.filter(b=>boxOf(b)===1).length;
   if(!seen) return '';
   return `<div class="stats"><span><b>${known}</b> of ${p.length} known</span><span><b>${miss}</b> to revisit</span><span><b>${p.length-seen}</b> not seen yet</span>
-    <button class="link" id="reset">Reset progress</button></div><p class="credit" style="margin:0">Progress for ${esc(MODES[mode].label.toLowerCase())} mode, ${esc(PACKS[pack].label)}.</p>`;
+    <button class="link" id="reset">Reset progress</button></div><p class="credit" style="margin:0">Progress for ${esc(MODES[mode].label.toLowerCase())} mode, ${esc(packLabel(pack,S.region))}.</p>`;
 }
 function wireReset(after){
   const rs=$('#reset'); if(!rs) return;
@@ -423,7 +438,7 @@ function finish(ok){
 
 function results(){
   const N=round.birds.length, total=round.results.reduce((s,r)=>s+r.pts,0), max=N*PTS()[0];
-  if(!round.logged){ round.logged=true; logGame({t:Date.now(), mode, pack, difficulty:S.difficulty, score:total, max, named:round.results.filter(r=>r.ok).length, n:N, habitat:S.habitat,
+  if(!round.logged){ round.logged=true; logGame({t:Date.now(), mode, pack, region:S.region, difficulty:S.difficulty, score:total, max, named:round.results.filter(r=>r.ok).length, n:N, habitat:S.habitat,
     clueless:round.results.filter(r=>r.ok&&r.clues===0).length, missed:round.results.filter(r=>!r.ok).map(r=>r.bird.code)}); }
   $('#app').innerHTML = `
   <div><p class="eyebrow">Round complete</p><h1>Results</h1></div>
@@ -469,14 +484,14 @@ function history(){
     ${trendChart(games)}
     ${misses.length?`<h2 class="sub">Birds you miss most</h2><table>${misses.map(r=>`<tr><td>${esc(r.b.name)}<br><span class="credit">${(MODES[r.m]||MODES.photo).label}</span></td><td class="n">${r.miss} miss${r.miss>1?'es':''}</td></tr>`).join('')}</table>`:''}
     <h2 class="sub">Recent games</h2>
-    <table>${LOG.slice(-10).reverse().map(g=>`<tr><td>${fmtDate(g.t)}</td><td>${(MODES[g.mode]||MODES.photo).label}<br><span class="credit">${(PACKS[g.pack]||PACKS.common).label}${g.n?' · '+g.n+' birds':''}${g.difficulty==='hard'?' · Hard':''}</span></td><td class="n">${g.score}/${g.max}</td></tr>`).join('')}</table>
+    <table>${LOG.slice(-10).reverse().map(g=>`<tr><td>${fmtDate(g.t)}</td><td>${(MODES[g.mode]||MODES.photo).label}<br><span class="credit">${esc(packLabel(g.pack,g.region||'seq'))}${g.n?' · '+g.n+' birds':''}${g.difficulty==='hard'?' · Hard':''}</span></td><td class="n">${g.score}/${g.max}</td></tr>`).join('')}</table>
     <p class="credit">History is saved in this browser only, so it won't follow you to another device yet.</p>
     <div class="row"><button class="primary" id="home">Back</button></div>
   </div>`;
   $('#home').onclick=home;
 }
 
-fetch('birds.json').then(r=>r.json()).then(d=>{BIRDS=d; home();})
+fetch('birds.json').then(r=>r.json()).then(d=>{BIRDS=d; inRegion(); home();})
   .catch(()=>{$('#app').innerHTML='<p class="msg">The bird list could not load. Refresh the page to try again.</p>';});
 </script>
 
