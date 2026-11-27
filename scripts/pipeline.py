@@ -35,7 +35,8 @@ def lists():
     for k in R:
         if k not in F: continue
         f = F[k]['freq']
-        out[k] = sorted((c for c in f if c in au and au[c]['category'] == 'species'), key=lambda c: (-f[c], c))[:150]
+        from extra import EXCLUDE
+        out[k] = sorted((c for c in f if c in au and au[c]['category'] == 'species' and c not in EXCLUDE), key=lambda c: (-f[c], c))[:150]
     json.dump(out, open('regions/lists.json', 'w'))
     return out
 
@@ -75,9 +76,9 @@ def photo_picks(tid, c, taxon_photos):
         return False
     from extra import DIMORPHIC
     dim = c in DIMORPHIC
-    take(T[:1], 'Adult male' if dim else 'Adult') or take([p for p in M if p['adult']] + M, None, lambda p: not p['juv'])
-    if dim: take(F, None, lambda p: not p['juv'])
-    take(J)
+    take(T[:4], 'Adult male' if dim else 'Adult') or take([p for p in M if p['adult']] + M, None, lambda p: not p['juv'])
+    if dim and sum(pid(p) in DROP.get(c, []) for p in F) < 2: take(F, None, lambda p: not p['juv'])
+    if not any(pid(p) in DROP.get(c, []) for p in J): take(J)  # a rejected juvenile means skip juveniles, use curated photos
     while len(picks) < 3 and take(T[1:], ''): pass
     return picks[:3]
 
@@ -93,9 +94,22 @@ def sound(c, scis):
         q = f'sp:"{sci}"{cnt} q:">C"'
         u = 'https://xeno-canto.org/api/3/recordings?' + urllib.parse.urlencode({'query': q, 'key': os.environ['XC_KEY'], 'per_page': 100})
         d = get(u, f'xc_{c}' if j == 0 else f'xc{j}_{c}')
-        good = [r for r in d.get('recordings', []) if 3 <= secs(r['length']) <= 180 and 'nd' not in r['lic'].split('/')[-3]]
+        good = [r for r in d.get('recordings', []) if r.get('file') and 3 <= secs(r['length']) <= 180 and 'nd' not in r['lic'].split('/')[-3]]
         good.sort(key=lambda r: (r['q'], abs(secs(r['length']) - 25)))
         if good: return good[0]
+    return None
+
+def inat_sound(c, tid):
+    u = f'https://api.inaturalist.org/v1/observations?taxon_id={tid}&sounds=true&quality_grade=research&per_page=30&order_by=votes&place_id=6744'
+    d = get(u, f'inatsnd_{c}')
+    if not d.get('results'):
+        d = get(u.replace('&place_id=6744', ''), f'inatsnd2_{c}')
+    for o in d.get('results', []):
+        for s in o.get('sounds', []):
+            lic = s.get('license_code') or ''
+            if lic and 'nd' not in lic and s.get('file_url'):
+                return {'file': s['file_url'], 'rec': (s.get('attribution') or '').replace('(c) ', '').split(', some rights')[0],
+                        'type': 'iNaturalist', 'lic': f'https://creativecommons.org/licenses/{lic[3:]}/4.0/', 'id': f"inat{s['id']}"}
     return None
 
 def short(d):
@@ -111,6 +125,11 @@ def curl(url, path):
         subprocess.run(['curl', '-sSL', '--retry', '3', '--max-time', '90', '-o', path, url])
 
 def media(codes):
+    for c in codes:
+        try: media1([c])
+        except Exception as e: print('FAILED', c, e, flush=True)
+
+def media1(codes):
     os.makedirs('regions/media', exist_ok=True)
     for c in codes:
         mf = f'regions/media/{c}.json'
@@ -134,7 +153,7 @@ def media(codes):
             for i, im in enumerate(ims): s.paste(im, (W * i, 0))
             s.save(f'site/img/{c}.jpg', quality=76, optimize=True)
             rec.update(photos=photos, nPhotos=len(ims), strip=f'img/{c}.jpg')
-        sr = sound(c, list(dict.fromkeys([sci, tx['name']])))
+        sr = sound(c, list(dict.fromkeys([sci, tx['name']]))) or inat_sound(c, tx['id'])
         if sr:
             ra = f'raw/{c}.aud'; curl(sr['file'], ra); p = f'site/snd/{c}.mp3'
             if not os.path.exists(p):

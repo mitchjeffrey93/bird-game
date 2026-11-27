@@ -404,7 +404,7 @@ function showChoices(b,title){
 
 function infoCard(b){
   const credits=[...(b.photos||[]).map((p,k)=>`Photo ${k+1}${p.label?' ('+esc(p.label.toLowerCase())+')':''}: ${esc(p.by)} via iNaturalist`),
-    b.sound?`Call: ${esc(b.soundBy)} via xeno-canto (${esc(b.soundLic)})`:''].filter(Boolean).join('<br>');
+    b.sound?`Call: ${esc(b.soundBy)} via ${String(b.soundId).startsWith("inat")?"iNaturalist":"xeno-canto"} (${esc(b.soundLic)})`:''].filter(Boolean).join('<br>');
   return `<div class="info">
     <dl>
       ${b.id?`<dt>Key features</dt><dd class="keyf">${esc(b.id)}</dd>`:''}
