@@ -8,6 +8,7 @@ const MODES = {
 const PRACTICE = ['call','choice','callchoice'];
 const isCall = () => mode==='call' || mode==='callchoice';
 const isChoice = () => mode==='choice' || mode==='callchoice';
+const GUESSES = 3; // typed guesses per bird in normal games, at every difficulty; practice has no limit
 const hard = () => !practice && S.difficulty==='hard';
 const REGIONS = [
   ['Australia','au','All Australian birds'],
@@ -84,7 +85,7 @@ const wordHit = (w,list) => list.find(x => x===w || (x.length>4 && lev(w,x)<=1))
 
 // Feedback for a wrong guess: how close was it?
 function feedback(guess,b){
-  if(hard()) return {close:false, text:'Wrong. Try again or take a clue.'};
+  if(hard()) return {close:false, text:'Wrong.'};
   const g=norm(guess), gw=words(guess);
   let best=null;
   for(const n of names(b)){
@@ -215,7 +216,7 @@ function settings(back=home){
   <div><p class="eyebrow">Name That Bird</p><h1>Settings</h1></div>
   <div class="panel">
     ${seg('difficulty','Difficulty',[['easy','Easy'],['hard','Hard']],S.difficulty,
-      S.difficulty==='hard'?'You get 3 guesses per bird with no hints about how close you were, and photos lose their male, female and juvenile labels until you answer.':'Wrong guesses tell you how close you were, like a missing word or a spelling slip.')}
+      S.difficulty==='hard'?`You get ${GUESSES} guesses per bird with no hints about how close you were, and photos lose their male, female and juvenile labels until you answer.`:`You get ${GUESSES} guesses per bird. Wrong guesses tell you how close you were, like a missing word or a spelling slip.`)}
     ${seg('count','Birds per round',[[10,'10'],[20,'20'],[30,'30']],S.count)}
     ${regionSelect()}
     ${seg('pack','Birds',Object.entries(PACKS).map(([k,p])=>[k,p.label]),S.pack,PACKS[S.pack].desc(S.region))}
@@ -283,7 +284,7 @@ function showBird(){
   <div class="progress">${round.birds.map((_,k)=>`<i class="${k<round.i?'done':k===round.i?'now':''}"></i>`).join('')}</div>
   <div class="panel">
     ${!isCall() ? carousel(b, hard()) : `<div class="listen"><span class="eyebrow">Listen</span><audio controls ${S.autoplay==='on'?'autoplay':''} src="${esc(b.sound)}"></audio></div>`}
- ${isChoice()?'':`<form class="guess" id="gf" autocomplete="off"><input id="g" placeholder="${hard()?'What\'s this bird? (3 guesses)':'What\'s this bird?'}" aria-label="Bird name"><button class="primary">Guess</button></form>`}
+ ${isChoice()?'':`<form class="guess" id="gf" autocomplete="off"><input id="g" placeholder="What's this bird?${practice?'':` (${GUESSES} guesses)`}" aria-label="Bird name"><button class="primary">Guess</button></form>`}
     <p class="msg" id="msg" aria-live="polite" ${isChoice()?'hidden':''}></p>
     <div class="clues" ${isChoice()?'hidden':''} style="grid-template-columns:repeat(${MODES[mode].clues.length},1fr)">
       ${MODES[mode].clues.map((c,k)=>`<button data-c="${k+1}" ${k?'disabled':''}><span>${{sci:'Scientific name',call:'🔊 Call',choices:'Four choices'}[c]}</span>${practice?'':'<small>−1 point</small>'}</button>`).join('')}
@@ -301,10 +302,10 @@ function showBird(){
   $('#gf').onsubmit = e => { e.preventDefault(); if(st.done) return;
     const v=$('#g').value; if(!v.trim()) return;
     if(matches(v,b)) return finish(true);
-    if(hard()){ st.wrong=(st.wrong||0)+1; const left=3-st.wrong;
-      if(left<=0) return finish(false);
-      const m=$('#msg'); m.textContent=`Wrong. ${left} guess${left===1?'':'es'} left.`; m.classList.remove('close'); $('#g').select(); return; }
-    const f=feedback(v,b), m=$('#msg'); m.textContent=f.text; m.classList.toggle('close',f.close); $('#g').select(); };
+    st.wrong=(st.wrong||0)+1;
+    const left = practice ? Infinity : GUESSES-st.wrong;
+    if(left<=0) return finish(false);
+    const f=feedback(v,b), m=$('#msg'); m.textContent = practice ? f.text : `${f.text} ${left} guess${left===1?'':'es'} left.`; m.classList.toggle('close',f.close); $('#g').select(); };
 }
 
 function clue(n){
