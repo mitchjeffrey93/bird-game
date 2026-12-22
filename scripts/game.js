@@ -449,8 +449,11 @@ function showChoices(b,title){
 }
 
 function infoCard(b){
-  const credits=[...(b.photos||[]).map((p,k)=>`Photo ${k+1}${p.label?' ('+esc(p.label.toLowerCase())+')':''}: ${esc(p.by)} via iNaturalist`),
-    b.sound?`Call: ${esc(b.soundBy)} via ${String(b.soundId).startsWith("inat")?"iNaturalist":"xeno-canto"} (${esc(b.soundLic)})`:''].filter(Boolean).join('<br>');
+  const link=(url,text)=>url?`<a href="${esc(url)}" target="_blank" rel="noopener">${esc(text)}</a>`:esc(text);
+  const licence=l=>{ const m=/^CC (BY[A-Z-]*) ([\d.]+)$/.exec(l||''); return link(m?`https://creativecommons.org/licenses/${m[1].toLowerCase()}/${m[2]}/`:l==='CC0'?'https://creativecommons.org/publicdomain/zero/1.0/':'', l||''); };
+  const site=u=>/xeno-canto/.test(u)?'xeno-canto':'iNaturalist';
+  const credits=[...(b.photos||[]).map((p,k)=>`Photo ${k+1}${p.label?' ('+esc(p.label.toLowerCase())+')':''}: ${p.src?`${esc(p.by)}, ${link(p.src,'iNaturalist')}, ${licence(p.lic)}, cropped`:`${esc(p.by)} via iNaturalist`}`),
+    b.sound?`Call: ${esc(b.soundBy)}, ${link(b.soundSrc,site(b.soundSrc))}, ${licence(b.soundLic)}, trimmed`:''].filter(Boolean).join('<br>');
   return `<div class="info">
     <dl>
       ${b.id?`<dt>Key features</dt><dd class="keyf">${esc(b.id)}</dd>`:''}
@@ -458,7 +461,7 @@ function infoCard(b){
       <dt>What</dt><dd>${esc(b.desc)}</dd>
       ${b.alt&&b.alt.length?`<dt>Also</dt><dd>${esc(b.alt.join(', '))}</dd>`:''}
     </dl>
-    <span class="credit">${credits}<br>Description: Wikipedia (CC BY-SA)</span>
+    <span class="credit">${credits}<br>Description: ${link(`https://en.wikipedia.org/wiki/${encodeURIComponent(b.sci.replace(/ /g,"_"))}`,"Wikipedia")}, ${licence("CC BY-SA 4.0")}, shortened</span>
   </div>`;
 }
 
