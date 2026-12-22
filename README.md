@@ -11,5 +11,10 @@ Edit `scripts/game.js` and the CSS files, then run `python3 scripts/build_page.p
 - `site/` is the whole game: `index.html`, `birds.json`, photos in `img/` and calls in `snd/`. Netlify publishes this folder.
 - `scripts/` holds the data pipeline (eBird species lists, iNaturalist photos, xeno-canto calls). API keys are not stored here; replace `YOUR_EBIRD_KEY` and `YOUR_XENOCANTO_KEY` when running.
 
+## Photo and call rights
+`rights-register.csv` lists every photo and call with its creator, licence, source and whether it is cleared for a paid app. `scripts/open_media.py` finds openly licensed media (CC BY and CC0) and rebuilds the site from the reviewed choices in `scripts/media_choices.json`.
+
+Anything marked `nc` or `soundNc` in `site/birds.json` is licensed for non-commercial use only. It is fine on the free website but must be left out of a paid app. The species lists and "Where" text come from the eBird API, which also bans commercial use.
+
 ## Credits
-Species lists from eBird. Photos from iNaturalist contributors and calls from xeno-canto recordists, under the Creative Commons licences credited in the game. Descriptions from Wikipedia (CC BY-SA). For personal, non-commercial use.
+Species lists from eBird. Photos from iNaturalist contributors and calls from iNaturalist and xeno-canto recordists, under the Creative Commons licences credited in the game. Descriptions from Wikipedia (CC BY-SA).
