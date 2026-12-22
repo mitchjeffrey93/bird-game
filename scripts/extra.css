@@ -48,3 +48,7 @@ button.play{font-size:1.15rem;padding:.65em 2em}
 .botd audio{width:100%}
 .info dd.keyf{font-weight:700}
 .regsel{font:inherit;font-size:1rem;padding:.55em 2.2em .55em .8em;border:1.5px solid var(--line);border-radius:12px;background:var(--card);color:inherit;max-width:100%;appearance:none;-webkit-appearance:none;background-image:linear-gradient(45deg,transparent 50%,currentColor 50%),linear-gradient(135deg,currentColor 50%,transparent 50%);background-position:calc(100% - 18px) 55%,calc(100% - 12px) 55%;background-size:6px 6px;background-repeat:no-repeat}
+.daily{border:2px solid var(--gum)}
+.daily h2{font-size:1.4rem}
+.squares{font-size:1.35rem;letter-spacing:.08em;line-height:1.2}
+.sharetext{font:inherit;font-size:.9rem;width:100%;box-sizing:border-box;padding:.6em;border:1.5px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink)}

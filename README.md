@@ -2,7 +2,9 @@
 
 A bird memory game for Australian regions. Look at a bird's photos (or listen to its call) and name it, with up to three clues.
 
-Normal games are scored. Practice (calls only, multiple choice, or calls with choices) has no points, isn't logged, and can focus on missed birds. "All Australian birds" is worked out in the page from the 16 regions in `birds.json`.
+The daily game comes first: one go a day at 10 Australian birds, the same for everyone, with a streak and a result to share. Its birds are listed in `site/daily.json`. `python3 scripts/daily_schedule.py` adds more days without changing the ones already there; change `DAYS` first.
+
+Extra rounds are scored too. Practice (calls only, multiple choice, or calls with choices) has no points, isn't logged, and can focus on missed birds. "All Australian birds" is worked out in the page from the 16 regions in `birds.json`.
 
 Edit `scripts/game.js` and the CSS files, then run `python3 scripts/build_page.py` to rebuild `site/index.html`.
 
