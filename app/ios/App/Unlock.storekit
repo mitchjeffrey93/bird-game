@@ -1,0 +1,34 @@
+{
+  "identifier" : "7C1B0E52",
+  "nonRenewingSubscriptions" : [
+
+  ],
+  "products" : [
+    {
+      "displayPrice" : "7.99",
+      "familyShareable" : false,
+      "internalID" : "6A2F41D0",
+      "localizations" : [
+        {
+          "description" : "All 16 regions, longer rounds and more ways to practise",
+          "displayName" : "Unlock every region",
+          "locale" : "en_AU"
+        }
+      ],
+      "productID" : "com.namethatbirb.app.unlock",
+      "referenceName" : "Unlock every region",
+      "type" : "NonConsumable"
+    }
+  ],
+  "settings" : {
+    "_locale" : "en_AU",
+    "_storefront" : "AUS"
+  },
+  "subscriptionGroups" : [
+
+  ],
+  "version" : {
+    "major" : 3,
+    "minor" : 0
+  }
+}

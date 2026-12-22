@@ -1,0 +1,19 @@
+{
+  "name": "name-that-bird-app",
+  "private": true,
+  "description": "iPhone app wrapper around the game in ../site",
+  "scripts": { "build": "cd .. && python3 app/build_www.py && cd app && cap sync ios" },
+  "engines": {
+    "node": ">=24"
+  },
+  "dependencies": {
+    "@capacitor/core": "^9.2.0",
+    "@capacitor/ios": "^9.2.0",
+    "@capacitor/share": "^9.0.3"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^9.2.0",
+    "@fontsource-variable/bricolage-grotesque": "^5.3.2",
+    "@fontsource/atkinson-hyperlegible": "^5.3.1"
+  }
+}
