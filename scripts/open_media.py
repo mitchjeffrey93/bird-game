@@ -6,6 +6,9 @@
 
 Birds with no open replacement keep their old non-commercial file, marked "nc": true. Those must be left out of a paid app.
 
+Photos are of adults only: no juveniles, chicks or fledglings, and both sexes where they look different.
+Check by eye, as most young birds are not marked as juvenile on iNaturalist.
+
 Every candidate keeps its creator, licence and source page so the rights register can be built from it.
 Requests are cached in WORKDIR/c and started at most once a second in total, as iNaturalist asks.
 """
@@ -87,7 +90,6 @@ def find(birds):
         take(top, 3)
         take([p for p in rows if p['sex'] == 'female' and p['age'] != 'juvenile'], 2)
         take([p for p in rows if p['sex'] == 'male' and p['age'] != 'juvenile'], 1)
-        take([p for p in rows if p['age'] == 'juvenile'], 1)
         take([p for p in rows if p['age'] != 'juvenile'], 9 - len(photos))
         sq = dict(taxon_id=tid, quality_grade='research', order_by='votes', sounds='true', sound_license=','.join(OPEN), per_page=30)
         rs = get('observations', f'sn_{c}', place_id=AUSTRALIA, **sq)['results']
