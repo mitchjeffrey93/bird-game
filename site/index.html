@@ -127,6 +127,10 @@ button.play{font-size:1.15rem;padding:.65em 2em}
 .botd audio{width:100%}
 .info dd.keyf{font-weight:700}
 .regsel{font:inherit;font-size:1rem;padding:.55em 2.2em .55em .8em;border:1.5px solid var(--line);border-radius:12px;background:var(--card);color:inherit;max-width:100%;appearance:none;-webkit-appearance:none;background-image:linear-gradient(45deg,transparent 50%,currentColor 50%),linear-gradient(135deg,currentColor 50%,transparent 50%);background-position:calc(100% - 18px) 55%,calc(100% - 12px) 55%;background-size:6px 6px;background-repeat:no-repeat}
+.daily{border:2px solid var(--gum)}
+.daily h2{font-size:1.4rem}
+.squares{font-size:1.35rem;letter-spacing:.08em;line-height:1.2}
+.sharetext{font:inherit;font-size:.9rem;width:100%;box-sizing:border-box;padding:.6em;border:1.5px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink)}
 </style>
 
 <div class="wrap" id="app">
@@ -145,7 +149,7 @@ const PRACTICE = ['call','choice','callchoice'];
 const isCall = () => mode==='call' || mode==='callchoice';
 const isChoice = () => mode==='choice' || mode==='callchoice';
 const GUESSES = 3; // typed guesses per bird in normal games, at every difficulty; practice has no limit
-const hard = () => !practice && S.difficulty==='hard';
+const hard = () => !practice && !daily && S.difficulty==='hard'; // the daily game has the same rules for everyone
 const REGIONS = [
   ['Australia','au','All Australian birds'],
   ['QLD','seq','SE Queensland'],['QLD','wettropics','Wet Tropics & Cairns'],['QLD','outbackqld','Outback Queensland'],
@@ -167,6 +171,7 @@ if(PRACTICE.includes(S.mode)) S.pmode=S.mode; delete S.mode;
 if(!PRACTICE.includes(S.pmode)) S.pmode='choice'; if(!PACKS[S.pack]) S.pack='common'; if(!HABITATS[S.habitat]) S.habitat='any'; if(!REGION_NAME[S.region]) S.region='seq';
 function saveSettings(){ try { localStorage.setItem('ntb-settings', JSON.stringify(S)); } catch(e) {} }
 let BIRDS = [], round = null;
+let daily = null; // the daily game being played, or null
 let practice = false, mode = 'photo', pack = S.pack, ROUND = S.count;
 function applySettings(){ pack=S.pack; ROUND=S.count; saveSettings(); }
 const PTS = () => MODES[mode].pts;
@@ -248,7 +253,7 @@ function feedback(guess,b){
   return {close:false, text:'Not quite. Try again or take a clue.'};
 }
 
-const shuffle = a => { a=[...a]; for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]];} return a; };
+const shuffle = (a,rnd=Math.random) => { a=[...a]; for(let i=a.length-1;i>0;i--){const j=Math.floor(rnd()*(i+1));[a[i],a[j]]=[a[j],a[i]];} return a; };
 const inRegion = (r=S.region) => BIRDS.filter(b=>b.reg&&b.reg[r]).map(b=>Object.assign(b,{rank:b.reg[r].r, where:b.reg[r].w}));
 // Australia-wide entry for each bird, worked out from its regions so birds.json needs no extra data.
 // Rank is its best rank anywhere, so the regulars are every bird that is a regular in some region.
@@ -265,13 +270,13 @@ function addAustralia(){
 const missedPool = () => inRegion().filter(b=>MISSED[b.code] && (!isCall()||b.sound));
 const pool = () => (pack==='common' ? inRegion().filter(b=>b.rank<=60) : inRegion()).filter(b=>(!isCall()||b.sound) && (S.habitat==='any'||(b.hab||[]).includes(S.habitat)));
 
-function similar(bird){
-  const local = BIRDS.filter(b=>b.code!==bird.code && b.reg && b.reg[S.region]);
+function similar(bird, region=S.region, rnd=Math.random){
+  const local = BIRDS.filter(b=>b.code!==bird.code && b.reg && b.reg[region]);
   const others = local.length>=20 ? local : BIRDS.filter(b=>b.code!==bird.code);
-  const fam = shuffle(others.filter(b=>b.family===bird.family));
-  const ord = shuffle(others.filter(b=>b.order===bird.order && b.family!==bird.family));
-  const rest = shuffle(others.filter(b=>b.order!==bird.order));
-  return shuffle([bird, ...[...fam,...ord,...rest].slice(0,3)]);
+  const fam = shuffle(others.filter(b=>b.family===bird.family),rnd);
+  const ord = shuffle(others.filter(b=>b.order===bird.order && b.family!==bird.family),rnd);
+  const rest = shuffle(others.filter(b=>b.order!==bird.order),rnd);
+  return shuffle([bird, ...[...fam,...ord,...rest].slice(0,3)],rnd);
 }
 
 function hideName(text,b){
@@ -281,20 +286,116 @@ function hideName(text,b){
   return t;
 }
 
+// Daily game: one scored game a day, the same 10 Australian birds for everyone. The birds come from
+// daily.json (scripts/daily_schedule.py), and the day changes at midnight where the player is.
+const DAILY_URL = 'https://name-that-birb.netlify.app';
+let SCHEDULE = null;
+// cur = the latest game: {n, res:[{c,ok,pts,clues}], clues, wrong}, saved as you play so leaving or
+// reloading can't restart it. done = points by day number, used for the streak.
+let DAILY = {cur:null, done:{}};
+function loadDaily(){ try { DAILY = {cur:null, done:{}, ...(JSON.parse(localStorage.getItem('ntb-daily')||'{}')||{})}; } catch(e) {} }
+loadDaily();
+function saveDaily(){ try { localStorage.setItem('ntb-daily', JSON.stringify(DAILY)); } catch(e) {} }
+function dayNumber(){
+  const now=new Date(), [y,m,d]=SCHEDULE.start.split('-').map(Number);
+  return Math.round((Date.UTC(now.getFullYear(),now.getMonth(),now.getDate())-Date.UTC(y,m-1,d))/864e5)+1;
+}
+function seeded(text){ // small repeatable random numbers, so everyone sees the same four choices
+  let h=2166136261; for(const c of text) h=Math.imul(h^c.charCodeAt(0),16777619);
+  return ()=>{ h=(h+0x6D2B79F5)|0; let t=Math.imul(h^(h>>>15),1|h); t=(t+Math.imul(t^(t>>>7),61|t))^t; return ((t^(t>>>14))>>>0)/4294967296; };
+}
+function dailyBirds(n){
+  const D=SCHEDULE.days, codes=D[(((n-1)%D.length)+D.length)%D.length];
+  // A bird taken out of the game since the list was made is swapped for the same regular for everyone.
+  const spare=shuffle(BIRDS.filter(b=>b.reg&&b.reg.au&&b.reg.au.r<=60&&!codes.includes(b.code)),seeded('spare'+n));
+  return codes.map(c=>BIRDS.find(b=>b.code===c)||spare.pop());
+}
+const dailyToday = () => { const n=dayNumber(); return DAILY.cur&&DAILY.cur.n===n ? DAILY.cur : {n, res:[], clues:0, wrong:0}; };
+function streak(n){ let k=DAILY.done[n]!==undefined?n:n-1, c=0; while(DAILY.done[k]!==undefined){c++;k--;} return c; }
+function startDaily(){
+  loadDaily(); // another tab may have moved it on
+  practice=false; mode='photo'; daily=DAILY.cur=dailyToday(); inRegion('au');
+  const birds=dailyBirds(daily.n);
+  round = { birds, i:daily.res.length, results:daily.res.map((r,k)=>({bird:birds[k], ok:r.ok, pts:r.pts, clues:r.clues})) };
+  saveDaily(); window.scrollTo(0,0);
+  round.i<birds.length ? showBird() : dailyResults();
+}
+function dailyFinish(r){
+  daily.res.push({c:r.bird.code, ok:r.ok, pts:r.pts, clues:r.clues}); daily.clues=daily.wrong=0;
+  if(daily.res.length===round.birds.length){
+    const score=daily.res.reduce((s,x)=>s+x.pts,0); DAILY.done[daily.n]=score;
+    logGame({t:Date.now(), daily:daily.n, mode:'photo', pack:'all', region:'au', difficulty:'easy', score, max:round.birds.length*PTS()[0], named:daily.res.filter(x=>x.ok).length,
+      n:round.birds.length, habitat:'any', clueless:daily.res.filter(x=>x.ok&&!x.clues).length, missed:daily.res.filter(x=>!x.ok).map(x=>x.c)});
+  }
+  saveDaily();
+}
+const squares = res => res.map(r=>({4:'🟩',3:'🟨',2:'🟧',1:'🟥'}[r.pts]||'⬛')).join('');
+function shareText(cur){
+  const k=streak(cur.n);
+  return `Name That Bird #${cur.n}: ${DAILY.done[cur.n]}/${cur.res.length*MODES.photo.pts[0]}\n${squares(cur.res)}\n${k>1?`🔥 ${k} day streak\n`:''}${DAILY_URL}`;
+}
+const shareRow = cur => `<div class="squares" role="img" aria-label="Points for each bird: ${cur.res.map(r=>r.pts).join(', ')}">${squares(cur.res)}</div>`;
+function wireShare(cur){
+  const btn=$('#share'), text=shareText(cur);
+  btn.onclick=async()=>{
+    if(navigator.share && matchMedia('(pointer:coarse)').matches){
+      try { await navigator.share({text}); return; } catch(e) { if(e.name==='AbortError') return; }
+    }
+    try { await navigator.clipboard.writeText(text); btn.textContent='Copied'; setTimeout(()=>{btn.textContent='Share result';},2000); }
+    catch(e) { const t=document.createElement('textarea'); t.className='sharetext'; t.readOnly=true; t.rows=4; t.value=text; t.setAttribute('aria-label','Your result to copy'); btn.parentNode.after(t); t.select(); btn.disabled=true; }
+  };
+}
+const streakStats = n => { const k=streak(n); return `<div class="stats"><span><b>${k}</b> day streak</span><span><b>${Object.keys(DAILY.done).length}</b> daily game${Object.keys(DAILY.done).length===1?'':'s'} played</span></div>`; };
+function dailyCard(){
+  if(!SCHEDULE) return `<div class="panel"><h2>Today's game</h2><p class="summary">Today's birds could not load. Refresh the page to try again.</p></div>`;
+  const cur=dailyToday(), n=cur.n, left=10-cur.res.length, going=cur.res.length||cur.clues||cur.wrong, k=streak(n);
+  const date=new Date().toLocaleDateString('en-AU',{weekday:'long',day:'numeric',month:'long'});
+  const top=`<div><p class="eyebrow">Daily game #${n} · ${date}</p>`;
+  if(!left) return `<div class="panel daily">${top}<h2>You scored ${DAILY.done[n]} out of 40</h2></div>${shareRow(cur)}${streakStats(n)}
+    <div class="row"><button class="primary" id="share">Share result</button><button id="daily">See today's birds</button></div>
+    <p class="summary">New birds at midnight.</p></div>`;
+  return `<div class="panel daily">${top}<h2>${going?`You're on bird ${cur.res.length+1} of 10`:'10 Australian birds, one go a day'}</h2></div>
+    <p class="summary">Everyone gets the same birds, from common to tricky. You have ${GUESSES} guesses per bird, and each clue costs a point.</p>
+    ${k?streakStats(n):''}
+    <div class="row"><button class="primary play" id="daily">${going?"Continue today's game":"Play today's game"}</button></div></div>`;
+}
+function dailyResults(){
+  const cur=daily||dailyToday(), R=round.results, score=R.reduce((s,r)=>s+r.pts,0);
+  $('#app').innerHTML = `
+  <div><p class="eyebrow">Daily game #${cur.n}</p><h1>Today's result</h1></div>
+  <div class="panel">
+    <div class="row" style="gap:16px"><span class="big">${score}</span><span>out of ${R.length*PTS()[0]} points<br>${R.filter(r=>r.ok).length} of ${R.length} birds named</span></div>
+    ${shareRow(cur)}${streakStats(cur.n)}
+    <div class="row"><button class="primary" id="share">Share result</button><button id="practice">Practice</button><button id="home">Home</button></div>
+    ${resultTable(R)}
+    <p class="credit">New birds at midnight. Sharing shows your points, not the birds.</p>
+  </div>`;
+  wireShare(cur); $('#home').onclick=home; $('#practice').onclick=()=>{ practiceMenu(); window.scrollTo(0,0); };
+}
+const resultTable = R => `<table>${R.map(r=>`<tr><td>${r.ok?'✓':'✗'}</td><td>${esc(r.bird.name)}<br><span class="credit">${r.clues?`${r.clues} clue${r.clues>1?'s':''}`:'no clues'}</span></td><td class="n">${r.pts}</td></tr>`).join('')}</table>`;
+
 function birdOfDay(){
   const now=new Date(), day=Math.floor((Date.UTC(now.getFullYear(),now.getMonth(),now.getDate()))/864e5);
-  const L=inRegion(); return L[(day*37)%L.length];
+  const today=SCHEDULE?dailyBirds(dayNumber()):[]; // don't give away one of today's birds
+  const L=inRegion().filter(b=>!today.includes(b)); return L[(day*37)%L.length];
 }
 const summary = () => [`${Math.min(ROUND,pool().length)} birds`, packLabel(pack,S.region)+(S.habitat==='any'?'':' ('+HABITATS[S.habitat]+')'), S.difficulty==='hard'?'Hard':'Easy'].join(' · ');
+let homeDay = null; // the date the home page was drawn, to refresh it when the day changes
+document.addEventListener('visibilitychange',()=>{ if(!document.hidden && homeDay && homeDay!==new Date().toDateString()) home(); });
 function home(){
-  practice=false; mode='photo'; window.scrollTo(0,0);
-  const bd=birdOfDay();
+  daily=null; practice=false; mode='photo'; loadDaily(); window.scrollTo(0,0);
+  const bd=birdOfDay(), over=SCHEDULE && dailyToday().res.length>=10;
   $('#app').innerHTML = `
   <div><p class="eyebrow">Bird memory game</p><h1>Name That Bird</h1></div>
+  ${dailyCard()}
   <div class="panel">
-    <div class="row"><button class="primary play" id="start">Play</button><button id="practice">Practice</button><button id="settings">Settings</button>${LOG.length?'<button id="hist">History</button>':''}</div>
-    <p class="summary">${esc(summary())}</p>
+    <div><h2>Practice</h2><p class="summary">Calls only or multiple choice, as many rounds as you like, with no points.</p></div>
+    <div class="row"><button class="${over?'primary play':'play'}" id="practice">Practice</button></div>
+  </div>
+  <div class="panel">
+    <div><h2 class="sub">Extra scored rounds</h2><p class="summary">${esc(summary())}</p></div>
     ${progressLine()}
+    <div class="row"><button id="start">Play a round</button><button id="settings">Settings</button>${LOG.length?'<button id="hist">History</button>':''}</div>
   </div>
   <div class="panel botd">
     <p class="eyebrow">Bird of the day</p>
@@ -309,6 +410,9 @@ function home(){
   $('#settings').onclick=()=>{ settings(); window.scrollTo(0,0); };
   $('#practice').onclick=()=>{ practiceMenu(); window.scrollTo(0,0); };
   $('#start').onclick=startRound;
+  if($('#daily')) $('#daily').onclick=startDaily;
+  if($('#share')) wireShare(dailyToday());
+  homeDay=new Date().toDateString();
 }
 
 function seg(id,label,opts,val,note){
@@ -327,7 +431,7 @@ function wireOptions(redraw){
     const k=b.dataset.set; S[k]= k==='count' ? +b.dataset.v : b.dataset.v; applySettings(); redraw(); });
 }
 function practiceMenu(){
-  practice=true; mode=S.pmode;
+  homeDay=null; daily=null; practice=true; mode=S.pmode;
   const missed=missedPool().length;
   if(!missed) S.pfocus='all';
   const focus = S.pfocus, n=focus==='missed' ? missed : pool().length;
@@ -347,10 +451,11 @@ function practiceMenu(){
   $('#start').onclick=startPractice; $('#home').onclick=home; $('#settings').onclick=()=>{ settings(practiceMenu); window.scrollTo(0,0); };
 }
 function settings(back=home){
-  practice=false; mode='photo';
+  homeDay=null; daily=null; practice=false; mode='photo';
   $('#app').innerHTML = `
   <div><p class="eyebrow">Name That Bird</p><h1>Settings</h1></div>
   <div class="panel">
+    <p class="summary">For practice and extra scored rounds. The daily game is the same for everyone.</p>
     ${seg('difficulty','Difficulty',[['easy','Easy'],['hard','Hard']],S.difficulty,
       S.difficulty==='hard'?`You get ${GUESSES} guesses per bird with no hints about how close you were, and photos lose their male, female and juvenile labels until you answer.`:`You get ${GUESSES} guesses per bird. Wrong guesses tell you how close you were, like a missing word or a spelling slip.`)}
     ${seg('count','Birds per round',[[10,'10'],[20,'20'],[30,'30']],S.count)}
@@ -377,14 +482,14 @@ function wireReset(after){
       try{localStorage.setItem('ntb-sr',JSON.stringify(SR));}catch(e){} after(); } else { rs.dataset.armed=1; rs.textContent='Tap again to reset'; } };
 }
 function startPractice(){
-  practice=true; mode=S.pmode; applySettings();
+  daily=null; practice=true; mode=S.pmode; applySettings();
   const missed = S.pfocus==='missed' ? missedPool() : [], from = S.pfocus==='missed' ? missed : pool();
   if(!from.length){ practiceMenu(); return; }
   round = { birds: weightedPick(from,ROUND), i:0, results:[] };
   showBird(); window.scrollTo(0,0);
 }
 function startRound(){
-  practice=false; mode='photo'; applySettings();
+  daily=null; practice=false; mode='photo'; applySettings();
   if(!pool().length){ settings(); return; }
   round = { birds: weightedPick(pool(),ROUND), i:0, results:[] };
   showBird(); window.scrollTo(0,0);
@@ -413,10 +518,11 @@ function wireCarousel(b){
 }
 
 function showBird(){
+  homeDay=null;
   const b = round.birds[round.i];
   const st = round.cur = { clues:0, done:false, choices:null, refund:0 };
   $('#app').innerHTML = `
-  <div class="topbar"><p class="eyebrow">${practice?'Practice · ':''}Bird ${round.i+1} of ${round.birds.length}</p><span class="score">${practice ? `${round.results.filter(r=>r.ok).length} right` : `${round.results.reduce((s,r)=>s+r.pts,0)} pts`}</span></div>
+  <div class="topbar"><p class="eyebrow">${daily?`Daily #${daily.n} · `:practice?'Practice · ':''}Bird ${round.i+1} of ${round.birds.length}</p><span class="score">${practice ? `${round.results.filter(r=>r.ok).length} right` : `${round.results.reduce((s,r)=>s+r.pts,0)} pts`}</span></div>
   <div class="progress">${round.birds.map((_,k)=>`<i class="${k<round.i?'done':k===round.i?'now':''}"></i>`).join('')}</div>
   <div class="panel">
     ${!isCall() ? carousel(b, hard()) : `<div class="listen"><span class="eyebrow">Listen</span><audio controls ${S.autoplay==='on'?'autoplay':''} src="${esc(b.sound)}"></audio></div>`}
@@ -428,12 +534,15 @@ function showBird(){
     <div id="cluebox" style="display:flex;flex-direction:column;gap:12px"></div>
     <div class="row" ${isChoice()?'hidden':''}><button id="skip">Give up</button></div>
     ${practice?'<div class="row"><button class="link" id="stop">End practice</button></div>':''}
+    ${daily?'<div class="row"><button class="link" id="later">Finish later</button></div>':''}
   </div>`;
   if(!isCall()) wireCarousel(b);
   if(practice) $('#stop').onclick=()=>{ round.results.length?results():practiceMenu(); window.scrollTo(0,0); };
+  if(daily) $('#later').onclick=home;
   $('#skip').onclick=()=>finish(false);
   document.querySelectorAll('.clues button').forEach(btn=>btn.onclick=()=>clue(+btn.dataset.c));
   if(isChoice()){ showChoices(b,isCall()?'Which bird is calling?':'Which bird is this?'); return; }
+  if(daily) resumeBird(st);
   $('#g').focus();
   $('#gf').onsubmit = e => { e.preventDefault(); if(st.done) return;
     const v=$('#g').value; if(!v.trim()) return;
@@ -441,12 +550,19 @@ function showBird(){
     st.wrong=(st.wrong||0)+1;
     const left = practice ? Infinity : GUESSES-st.wrong;
     if(left<=0) return finish(false);
+    if(daily){ daily.wrong=st.wrong; saveDaily(); }
     const f=feedback(v,b), m=$('#msg'); m.textContent = practice ? f.text : `${f.text} ${left} guess${left===1?'':'es'} left.`; m.classList.toggle('close',f.close); $('#g').select(); };
 }
 
+// Puts back the clues and wrong guesses already used on this bird
+function resumeBird(st){
+  const {clues,wrong}=daily;
+  for(let k=1;k<=clues;k++) clue(k);
+  if(wrong){ st.wrong=wrong; $('#msg').textContent=`${GUESSES-wrong} guess${GUESSES-wrong===1?'':'es'} left.`; }
+}
 function clue(n){
   const b=round.birds[round.i], st=round.cur; if(st.done||n!==st.clues+1) return;
-  st.clues=n;
+  st.clues=n; if(daily){ daily.clues=n; saveDaily(); }
   document.querySelectorAll('.clues button').forEach(btn=>{const c=+btn.dataset.c; btn.disabled=c!==st.clues+1; if(c<=st.clues) btn.classList.add('used');});
   const d=document.createElement('div'); d.className='clue';
   const kind=MODES[mode].clues[n-1];
@@ -461,7 +577,7 @@ function clue(n){
 }
 function showChoices(b,title){
   const st=round.cur, d=document.createElement('div'); d.className='clue';
-  st.choices = similar(b);
+  st.choices = daily ? similar(b,'au',seeded(daily.n+b.code)) : similar(b);
   d.innerHTML = `<span class="eyebrow">${title}</span><div class="choices">${st.choices.map((c,k)=>`<button data-k="${k}">${esc(c.name)}</button>`).join('')}</div>`;
   d.querySelectorAll('.choices button').forEach(btn=>btn.onclick=()=>{
     const pick=st.choices[+btn.dataset.k]; d.querySelectorAll('.choices button').forEach(x=>x.disabled=true);
@@ -491,6 +607,7 @@ function finish(ok){
   const used = isChoice() ? 0 : Math.max(0, st.clues - st.refund);
   const pts = ok ? PTS()[Math.min(used,PTS().length-1)] : 0;
   round.results.push({bird:b, ok, pts, clues:st.clues});
+  if(daily) dailyFinish(round.results[round.results.length-1]);
   srUpdate(b, ok, used); missedUpdate(b, ok, used);
   document.querySelectorAll('.clues button, #gf button, #g').forEach(x=>x.disabled=true); $('#skip').hidden=true;
   const ph=$('#ph'); if(ph && ph.dataset.hl){ delete ph.dataset.hl; ph._go && ph._go(+ph.dataset.k); }
@@ -521,6 +638,7 @@ function practiceResults(){
 }
 function results(){
   if(practice) return practiceResults();
+  if(daily) return dailyResults();
   const N=round.birds.length, total=round.results.reduce((s,r)=>s+r.pts,0), max=N*PTS()[0];
   if(!round.logged){ round.logged=true; logGame({t:Date.now(), mode, pack, region:S.region, difficulty:S.difficulty, score:total, max, named:round.results.filter(r=>r.ok).length, n:N, habitat:S.habitat,
     clueless:round.results.filter(r=>r.ok&&r.clues===0).length, missed:round.results.filter(r=>!r.ok).map(r=>r.bird.code)}); }
@@ -528,7 +646,7 @@ function results(){
   <div><p class="eyebrow">Round complete</p><h1>Results</h1></div>
   <div class="panel">
     <div class="row" style="gap:16px"><span class="big">${total}</span><span>out of ${max} points<br>${round.results.filter(r=>r.ok).length} of ${N} birds named</span></div>
-    <table>${round.results.map(r=>`<tr><td>${r.ok?'✓':'✗'}</td><td>${esc(r.bird.name)}<br><span class="credit">${r.clues?`${r.clues} clue${r.clues>1?'s':''}`:'no clues'}</span></td><td class="n">${r.pts}</td></tr>`).join('')}</table>
+    ${resultTable(round.results)}
     <p class="credit">Missed birds will turn up more often in your next rounds.</p>
     ${progressLine()}
     <div class="row"><button class="primary" id="again">Play again</button><button id="home">Home</button><button id="hist">Your history</button></div>
@@ -551,6 +669,7 @@ function trendChart(games){
     <div class="legend"><span><i class="dp"></i>Normal</span><span><i class="dc"></i>Calls only</span><span><i class="dm"></i>Multiple choice</span><span><i class="ln"></i>5-game average</span></div>`;
 }
 function history(){
+  homeDay=null;
   const games=LOG.slice(-60), last10=LOG.slice(-10);
   const avg=a=>a.length?Math.round(100*a.reduce((s,g)=>s+g.score/g.max,0)/a.length):0;
   const best=LOG.reduce((b,g)=>!b||g.score/g.max>b.score/b.max?g:b,null);
@@ -568,14 +687,15 @@ function history(){
     ${trendChart(games)}
     ${misses.length?`<h2 class="sub">Birds you miss most</h2><table>${misses.map(r=>`<tr><td>${esc(r.b.name)}<br><span class="credit">${(MODES[r.m]||MODES.photo).label}</span></td><td class="n">${r.miss} miss${r.miss>1?'es':''}</td></tr>`).join('')}</table>`:''}
     <h2 class="sub">Recent games</h2>
-    <table>${LOG.slice(-10).reverse().map(g=>`<tr><td>${fmtDate(g.t)}</td><td>${(MODES[g.mode]||MODES.photo).label}<br><span class="credit">${esc(packLabel(g.pack,g.region||'seq'))}${g.n?' · '+g.n+' birds':''}${g.difficulty==='hard'?' · Hard':''}</span></td><td class="n">${g.score}/${g.max}</td></tr>`).join('')}</table>
+    <table>${LOG.slice(-10).reverse().map(g=>`<tr><td>${fmtDate(g.t)}</td><td>${g.daily?`Daily #${g.daily}`:(MODES[g.mode]||MODES.photo).label}<br><span class="credit">${esc(packLabel(g.pack,g.region||'seq'))}${g.n?' · '+g.n+' birds':''}${g.difficulty==='hard'?' · Hard':''}</span></td><td class="n">${g.score}/${g.max}</td></tr>`).join('')}</table>
     <p class="credit">History is saved in this browser only, so it won't follow you to another device yet.</p>
     <div class="row"><button class="primary" id="home">Back</button></div>
   </div>`;
   $('#home').onclick=home;
 }
 
-fetch('birds.json').then(r=>r.json()).then(d=>{BIRDS=d; addAustralia(); inRegion(); home();})
+const daysFile = fetch('daily.json').then(r=>r.json()).catch(()=>null);
+fetch('birds.json').then(r=>r.json()).then(async d=>{BIRDS=d; SCHEDULE=await daysFile; addAustralia(); inRegion(); home();})
   .catch(()=>{$('#app').innerHTML='<p class="msg">The bird list could not load. Refresh the page to try again.</p>';});
 </script>
 
