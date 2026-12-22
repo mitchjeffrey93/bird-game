@@ -31,9 +31,20 @@ if(PRACTICE.includes(S.mode)) S.pmode=S.mode; delete S.mode;
 if(!PRACTICE.includes(S.pmode)) S.pmode='choice'; if(!PACKS[S.pack]) S.pack='common'; if(!HABITATS[S.habitat]) S.habitat='any'; if(!REGION_NAME[S.region]) S.region='seq';
 function saveSettings(){ try { localStorage.setItem('ntb-settings', JSON.stringify(S)); } catch(e) {} }
 let BIRDS = [], round = null;
+
+// Set only inside the phone app (app/web/app.js) and null on the website, where everything stays open.
+// Free app players get one region they pick once, 10-bird rounds and no missed-birds or habitat practice.
+const APP = window.NTBApp || null;
+const locked = () => !!APP && !APP.unlocked;
+let freeRegion = null;
+try { freeRegion = localStorage.getItem('ntb-free-region'); } catch(e) {}
+if(!REGION_NAME[freeRegion] || freeRegion==='au') freeRegion=null;
+const needsRegion = () => locked() && !freeRegion;
+function applyPlan(){ if(locked()) Object.assign(S, {region:freeRegion||DEFAULTS.region, count:10, habitat:'any', pfocus:'all'}); }
+applyPlan();
 let daily = null; // the daily game being played, or null
 let practice = false, mode = 'photo', pack = S.pack, ROUND = S.count;
-function applySettings(){ pack=S.pack; ROUND=S.count; saveSettings(); }
+function applySettings(){ applyPlan(); pack=S.pack; ROUND=S.count; saveSettings(); }
 const PTS = () => MODES[mode].pts;
 
 // Spaced repetition (Leitner boxes), saved in this browser only
@@ -159,9 +170,9 @@ function seeded(text){ // small repeatable random numbers, so everyone sees the 
 }
 function dailyBirds(n){
   const D=SCHEDULE.days, codes=D[(((n-1)%D.length)+D.length)%D.length];
-  // A bird taken out of the game since the list was made is swapped for the same regular for everyone.
+  // A bird taken out of the game since the list was made, or whose photos can't be used in the app, is swapped for the same regular for everyone.
   const spare=shuffle(BIRDS.filter(b=>b.reg&&b.reg.au&&b.reg.au.r<=60&&!codes.includes(b.code)),seeded('spare'+n));
-  return codes.map(c=>BIRDS.find(b=>b.code===c)||spare.pop());
+  return codes.map(c=>BIRDS.find(b=>b.code===c&&!b.photos.some(p=>p.nc))||spare.pop());
 }
 const dailyToday = () => { const n=dayNumber(); return DAILY.cur&&DAILY.cur.n===n ? DAILY.cur : {n, res:[], clues:0, wrong:0}; };
 function streak(n){ let k=DAILY.done[n]!==undefined?n:n-1, c=0; while(DAILY.done[k]!==undefined){c++;k--;} return c; }
@@ -177,6 +188,7 @@ function dailyFinish(r){
   daily.res.push({c:r.bird.code, ok:r.ok, pts:r.pts, clues:r.clues}); daily.clues=daily.wrong=0;
   if(daily.res.length===round.birds.length){
     const score=daily.res.reduce((s,x)=>s+x.pts,0); DAILY.done[daily.n]=score;
+    if(APP) APP.sendScores(DAILY.done, SCHEDULE.start);
     logGame({t:Date.now(), daily:daily.n, mode:'photo', pack:'all', region:'au', difficulty:'easy', score, max:round.birds.length*PTS()[0], named:daily.res.filter(x=>x.ok).length,
       n:round.birds.length, habitat:'any', clueless:daily.res.filter(x=>x.ok&&!x.clues).length, missed:daily.res.filter(x=>!x.ok).map(x=>x.c)});
   }
@@ -191,6 +203,7 @@ const shareRow = cur => `<div class="squares" role="img" aria-label="Points for 
 function wireShare(cur){
   const btn=$('#share'), text=shareText(cur);
   btn.onclick=async()=>{
+    if(APP){ APP.share(text); return; }
     if(navigator.share && matchMedia('(pointer:coarse)').matches){
       try { await navigator.share({text}); return; } catch(e) { if(e.name==='AbortError') return; }
     }
@@ -205,12 +218,12 @@ function dailyCard(){
   const date=new Date().toLocaleDateString('en-AU',{weekday:'long',day:'numeric',month:'long'});
   const top=`<div><p class="eyebrow">Daily game #${n} · ${date}</p>`;
   if(!left) return `<div class="panel daily">${top}<h2>You scored ${DAILY.done[n]} out of 40</h2></div>${shareRow(cur)}${streakStats(n)}
-    <div class="row"><button class="primary" id="share">Share result</button><button id="daily">See today's birds</button></div>
+    <div class="row"><button class="primary" id="share">Share result</button>${boardButton()}<button id="daily">See today's birds</button></div>
     <p class="summary">New birds at midnight.</p></div>`;
   return `<div class="panel daily">${top}<h2>${going?`You're on bird ${cur.res.length+1} of 10`:'10 Australian birds, one go a day'}</h2></div>
     <p class="summary">Everyone gets the same birds, from common to tricky. You have ${GUESSES} guesses per bird, and each clue costs a point.</p>
     ${k?streakStats(n):''}
-    <div class="row"><button class="primary play" id="daily">${going?"Continue today's game":"Play today's game"}</button></div></div>`;
+    <div class="row"><button class="primary play" id="daily">${going?"Continue today's game":"Play today's game"}</button>${boardButton()}</div></div>`;
 }
 function dailyResults(){
   const cur=daily||dailyToday(), R=round.results, score=R.reduce((s,r)=>s+r.pts,0);
@@ -219,13 +232,64 @@ function dailyResults(){
   <div class="panel">
     <div class="row" style="gap:16px"><span class="big">${score}</span><span>out of ${R.length*PTS()[0]} points<br>${R.filter(r=>r.ok).length} of ${R.length} birds named</span></div>
     ${shareRow(cur)}${streakStats(cur.n)}
-    <div class="row"><button class="primary" id="share">Share result</button><button id="practice">Practice</button><button id="home">Home</button></div>
+    <div class="row"><button class="primary" id="share">Share result</button>${boardButton()}<button id="practice">Practice</button><button id="home">Home</button></div>
     ${resultTable(R)}
     <p class="credit">New birds at midnight. Sharing shows your points, not the birds.</p>
   </div>`;
-  wireShare(cur); $('#home').onclick=home; $('#practice').onclick=()=>{ practiceMenu(); window.scrollTo(0,0); };
+  wireShare(cur); wireApp(dailyResults); $('#home').onclick=home; $('#practice').onclick=openPractice;
 }
 const resultTable = R => `<table>${R.map(r=>`<tr><td>${r.ok?'✓':'✗'}</td><td>${esc(r.bird.name)}<br><span class="credit">${r.clues?`${r.clues} clue${r.clues>1?'s':''}`:'no clues'}</span></td><td class="n">${r.pts}</td></tr>`).join('')}</table>`;
+
+// App only: Game Center scoreboard, the free region and the one-off upgrade
+const boardButton = () => APP ? '<button id="board">Scoreboard</button><p class="msg" id="boardmsg" aria-live="polite" hidden></p>' : '';
+const upgradeButton = text => `<button data-upgrade>${text}</button>`;
+function wireApp(back){
+  const board=$('#board');
+  if(board) board.onclick=async()=>{ const m=$('#boardmsg'); m.hidden=true;
+    const problem=await APP.showScoreboard(); if(problem){ m.textContent=problem; m.hidden=false; } };
+  document.querySelectorAll('[data-upgrade]').forEach(b=>b.onclick=()=>upgrade(back));
+}
+const openPractice = () => { needsRegion() ? chooseRegion(openPractice) : practiceMenu(); window.scrollTo(0,0); };
+function chooseRegion(next){
+  homeDay=null;
+  const states=[...new Set(REGIONS.map(r=>r[0]))].filter(st=>st!=='Australia');
+  let pick=null;
+  $('#app').innerHTML = `
+  <div><p class="eyebrow">Name That Bird</p><h1>Pick your free region</h1></div>
+  <div class="panel">
+    <p class="summary">Practice and scored rounds use birds from this region. You can only pick once, so choose the one you know best. The daily game always covers all of Australia.</p>
+    ${states.map(st=>`<fieldset class="setting"><legend>${st}</legend><div class="row">${REGIONS.filter(r=>r[0]===st).map(([,k,n])=>`<button data-region="${k}" aria-pressed="false">${esc(n)}</button>`).join('')}</div></fieldset>`).join('')}
+    <div class="row"><button class="primary" id="keep" disabled>Pick a region</button><button id="home">Home</button></div>
+  </div>`;
+  document.querySelectorAll('[data-region]').forEach(b=>b.onclick=()=>{ pick=b.dataset.region;
+    document.querySelectorAll('[data-region]').forEach(x=>x.setAttribute('aria-pressed',x===b));
+    $('#keep').disabled=false; $('#keep').textContent=`Use ${REGION_NAME[pick]}`; });
+  $('#keep').onclick=()=>{ freeRegion=pick; try { localStorage.setItem('ntb-free-region',pick); } catch(e) {} applySettings(); next(); window.scrollTo(0,0); };
+  $('#home').onclick=home;
+}
+function upgrade(back){
+  homeDay=null; window.scrollTo(0,0);
+  $('#app').innerHTML = `
+  <div><p class="eyebrow">Name That Bird</p><h1>Unlock every region</h1></div>
+  <div class="panel" id="upgrade">
+    <ul class="perks"><li>All 16 regions, plus All Australian birds</li><li>Rounds of 20 or 30 birds</li><li>Practise only the birds you've missed</li><li>Pick birds by habitat, like wetlands or rainforest</li></ul>
+    <p class="summary">You pay once and keep it. The daily game and scoreboard stay free for everyone.</p>
+    <div class="row"><button class="primary play" id="buy">${APP.price?`Unlock for ${esc(APP.price)}`:'Unlock'}</button><button id="back">Not now</button></div>
+    <p class="msg" id="buymsg" aria-live="polite" hidden></p>
+    <button class="link" id="restore" style="align-self:flex-start">Restore a past purchase</button>
+  </div>`;
+  const run=async action=>{
+    const m=$('#buymsg'), btns=[$('#buy'),$('#restore')]; m.hidden=true; btns.forEach(b=>b.disabled=true);
+    const problem=await action(); if(!$('#upgrade')) return;
+    if(APP.unlocked){ applySettings(); back(); window.scrollTo(0,0); return; }
+    btns.forEach(b=>b.disabled=false); if(problem){ m.textContent=problem; m.hidden=false; }
+  };
+  $('#buy').onclick=()=>run(APP.buy); $('#restore').onclick=()=>run(APP.restore);
+  if(!APP.price) APP.loadPrice();
+  $('#back').onclick=()=>{ back(); window.scrollTo(0,0); };
+}
+// A purchase can also arrive later, such as after a parent approves it, or be refunded.
+if(APP) APP.onPlanChange=()=>{ applySettings(); if($('#upgrade')||homeDay) home(); };
 
 function birdOfDay(){
   const now=new Date(), day=Math.floor((Date.UTC(now.getFullYear(),now.getMonth(),now.getDate()))/864e5);
@@ -234,7 +298,7 @@ function birdOfDay(){
 }
 const summary = () => [`${Math.min(ROUND,pool().length)} birds`, packLabel(pack,S.region)+(S.habitat==='any'?'':' ('+HABITATS[S.habitat]+')'), S.difficulty==='hard'?'Hard':'Easy'].join(' · ');
 let homeDay = null; // the date the home page was drawn, to refresh it when the day changes
-document.addEventListener('visibilitychange',()=>{ if(!document.hidden && homeDay && homeDay!==new Date().toDateString()) home(); });
+document.addEventListener('visibilitychange',()=>{ if(!document.hidden && APP && SCHEDULE) APP.sendScores(DAILY.done, SCHEDULE.start); if(!document.hidden && homeDay && homeDay!==new Date().toDateString()) home(); });
 function home(){
   daily=null; practice=false; mode='photo'; loadDaily(); window.scrollTo(0,0);
   const bd=birdOfDay(), over=SCHEDULE && dailyToday().res.length>=10;
@@ -246,10 +310,11 @@ function home(){
     <div class="row"><button class="${over?'primary play':'play'}" id="practice">Practice</button></div>
   </div>
   <div class="panel">
-    <div><h2 class="sub">Extra scored rounds</h2><p class="summary">${esc(summary())}</p></div>
-    ${progressLine()}
+    <div><h2 class="sub">Extra scored rounds</h2><p class="summary">${needsRegion()?'Pick your free region to start.':esc(summary())}</p></div>
+    ${needsRegion()?'':progressLine()}
     <div class="row"><button id="start">Play a round</button><button id="settings">Settings</button>${LOG.length?'<button id="hist">History</button>':''}</div>
   </div>
+  ${locked()?`<div class="panel"><div><h2 class="sub">Unlock every region</h2><p class="summary">All 16 regions, longer rounds, and practice by habitat or missed birds. Pay once.</p></div><div class="row">${upgradeButton('See what you get')}</div></div>`:''}
   <div class="panel botd">
     <p class="eyebrow">Bird of the day</p>
     ${carousel(bd)}
@@ -260,9 +325,11 @@ function home(){
   wireCarousel(bd);
   wireReset(home);
   const h=$('#hist'); if(h) h.onclick=history;
-  $('#settings').onclick=()=>{ settings(); window.scrollTo(0,0); };
-  $('#practice').onclick=()=>{ practiceMenu(); window.scrollTo(0,0); };
-  $('#start').onclick=startRound;
+  const openSettings=()=>{ needsRegion() ? chooseRegion(openSettings) : settings(); window.scrollTo(0,0); };
+  $('#settings').onclick=openSettings;
+  $('#practice').onclick=openPractice;
+  $('#start').onclick=()=>{ needsRegion() ? chooseRegion(startRound) : startRound(); window.scrollTo(0,0); };
+  wireApp(home);
   if($('#daily')) $('#daily').onclick=startDaily;
   if($('#share')) wireShare(dailyToday());
   homeDay=new Date().toDateString();
@@ -270,16 +337,18 @@ function home(){
 
 function seg(id,label,opts,val,note){
   return `<fieldset class="setting"><legend>${label}</legend>
-    <div class="seg" role="group" aria-label="${label}">${opts.map(([v,l,dis])=>`<button data-set="${id}" data-v="${v}" aria-pressed="${String(val)===String(v)}" ${dis?'disabled':''}>${l}</button>`).join('')}</div>
+    <div class="seg" role="group" aria-label="${label}">${opts.map(([v,l,dis,paid])=>`<button ${paid&&locked()?'data-upgrade':'data-set'}="${id}" data-v="${v}" aria-pressed="${String(val)===String(v)}" ${dis?'disabled':''}>${l}${paid&&locked()?' <span aria-label="in the full version">🔒</span>':''}</button>`).join('')}</div>
     ${note?`<p class="credit">${note}</p>`:''}</fieldset>`;
 }
 function regionSelect(){
+  if(locked()) return `<fieldset class="setting"><legend>Region</legend><p class="summary">${esc(REGION_NAME[S.region])}</p><div class="row">${upgradeButton('Unlock all 16 regions')}</div></fieldset>`;
   return `<fieldset class="setting"><legend>Region</legend>
       <select id="region" class="regsel" aria-label="Region">${[...new Set(REGIONS.map(r=>r[0]))].map(st=>`<optgroup label="${st}">${REGIONS.filter(r=>r[0]===st).map(([,k,n])=>{const ok=BIRDS.some(b=>b.reg&&b.reg[k]);return `<option value="${k}" ${S.region===k?'selected':''} ${ok?'':'disabled'}>${esc(n)}${ok?'':' (coming soon)'}</option>`;}).join('')}</optgroup>`).join('')}</select>
     </fieldset>`;
 }
 function wireOptions(redraw){
-  $('#region').onchange=e=>{ S.region=e.target.value; applySettings(); redraw(); };
+  wireApp(redraw);
+  if($('#region')) $('#region').onchange=e=>{ S.region=e.target.value; applySettings(); redraw(); };
   document.querySelectorAll('[data-set]').forEach(b=>b.onclick=()=>{
     const k=b.dataset.set; S[k]= k==='count' ? +b.dataset.v : b.dataset.v; applySettings(); redraw(); });
 }
@@ -294,7 +363,7 @@ function practiceMenu(){
   <div class="panel">
     <p class="summary">Play as many rounds as you like. Practice has no points and stays out of your score history.</p>
     ${seg('pmode','Practise with',PRACTICE.map(k=>[k,MODES[k].label]),S.pmode,MODES[S.pmode].desc)}
-    ${seg('pfocus','Birds',[['all','All in my settings'],['missed',`Ones I've missed (${missed})`,!missed]],focus,
+    ${seg('pfocus','Birds',[['all','All in my settings'],['missed',`Ones I've missed (${missed})`,!missed,true]],focus,
       focus==='missed'?'Birds you got wrong in any mode. Each one drops off after two right answers in practice.':missed?'Birds you find hard turn up more often.':`Birds you get wrong${isCall()?' that have a call':''} in this region will collect here to practise.`)}
     ${regionSelect()}
     <p class="credit" style="margin:0">${n ? `${Math.min(ROUND,n)} bird${Math.min(ROUND,n)===1?'':'s'} per round${esc(from)}.` : 'No birds match your settings. Try a different habitat.'}</p>
@@ -311,10 +380,10 @@ function settings(back=home){
     <p class="summary">For practice and extra scored rounds. The daily game is the same for everyone.</p>
     ${seg('difficulty','Difficulty',[['easy','Easy'],['hard','Hard']],S.difficulty,
       S.difficulty==='hard'?`You get ${GUESSES} guesses per bird with no hints about how close you were, and photos lose their male and female labels until you answer.`:`You get ${GUESSES} guesses per bird. Wrong guesses tell you how close you were, like a missing word or a spelling slip.`)}
-    ${seg('count','Birds per round',[[10,'10'],[20,'20'],[30,'30']],S.count)}
+    ${seg('count','Birds per round',[[10,'10'],[20,'20',false,true],[30,'30',false,true]],S.count)}
     ${regionSelect()}
     ${seg('pack','Birds',Object.entries(PACKS).map(([k,p])=>[k,p.label]),S.pack,PACKS[S.pack].desc(S.region))}
-    ${seg('habitat','Habitat',Object.entries(HABITATS),S.habitat, (()=>{const n=pool().length; return S.habitat==='any'?'Birds from every habitat.':`${n} ${S.region==='au'?'Australian birds':'birds in this region'} are found in ${HABITATS[S.habitat].toLowerCase()}.${n<ROUND?` Rounds will be ${n} birds long.`:''}`;})())}
+    ${seg('habitat','Habitat',Object.entries(HABITATS).map(([k,l])=>[k,l,false,k!=='any']),S.habitat, (()=>{const n=pool().length; return S.habitat==='any'?'Birds from every habitat.':`${n} ${S.region==='au'?'Australian birds':'birds in this region'} are found in ${HABITATS[S.habitat].toLowerCase()}.${n<ROUND?` Rounds will be ${n} birds long.`:''}`;})())}
     ${seg('autoplay','Autoplay calls',[['on','On'],['off','Off']],S.autoplay, S.autoplay==='on'?'Calls start playing as soon as they appear.':'Press play to hear each call.')}
     <div class="row"><button class="primary" id="done">Done</button><button class="link" id="defaults">Restore defaults</button></div>
   </div>`;
@@ -370,19 +439,21 @@ function wireCarousel(b){
   ph.addEventListener('pointerup',e=>{if(x0===null)return; const dx=e.clientX-x0; x0=null; if(Math.abs(dx)>40) go(+ph.dataset.k+(dx<0?1:-1));});
 }
 
+// Birds without a recording have no call clue, so they have one clue fewer and lose at most two points.
+const cluesFor = b => MODES[mode].clues.filter(c=>c!=='call'||b.sound);
 function showBird(){
   homeDay=null;
   const b = round.birds[round.i];
-  const st = round.cur = { clues:0, done:false, choices:null, refund:0 };
+  const st = round.cur = { clues:0, done:false, choices:null }, clues=cluesFor(b);
   $('#app').innerHTML = `
   <div class="topbar"><p class="eyebrow">${daily?`Daily #${daily.n} · `:practice?'Practice · ':''}Bird ${round.i+1} of ${round.birds.length}</p><span class="score">${practice ? `${round.results.filter(r=>r.ok).length} right` : `${round.results.reduce((s,r)=>s+r.pts,0)} pts`}</span></div>
   <div class="progress">${round.birds.map((_,k)=>`<i class="${k<round.i?'done':k===round.i?'now':''}"></i>`).join('')}</div>
   <div class="panel">
     ${!isCall() ? carousel(b, hard()) : `<div class="listen"><span class="eyebrow">Listen</span><audio controls ${S.autoplay==='on'?'autoplay':''} src="${esc(b.sound)}"></audio></div>`}
- ${isChoice()?'':`<form class="guess" id="gf" autocomplete="off"><input id="g" placeholder="What's this bird?${practice?'':` (${GUESSES} guesses)`}" aria-label="Bird name"><button class="primary">Guess</button></form>`}
+ ${isChoice()?'':`<form class="guess" id="gf" autocomplete="off"><input id="g" autocapitalize="words" autocorrect="off" spellcheck="false" enterkeyhint="go" placeholder="What's this bird?${practice?'':` (${GUESSES} guesses)`}" aria-label="Bird name"><button class="primary">Guess</button></form>`}
     <p class="msg" id="msg" aria-live="polite" ${isChoice()?'hidden':''}></p>
-    <div class="clues" ${isChoice()?'hidden':''} style="grid-template-columns:repeat(${MODES[mode].clues.length},1fr)">
-      ${MODES[mode].clues.map((c,k)=>`<button data-c="${k+1}" ${k?'disabled':''}><span>${{sci:'Scientific name',call:'🔊 Call',choices:'Four choices'}[c]}</span>${practice?'':'<small>−1 point</small>'}</button>`).join('')}
+    <div class="clues" ${isChoice()?'hidden':''} style="grid-template-columns:repeat(${clues.length},1fr)">
+      ${clues.map((c,k)=>`<button data-c="${k+1}" ${k?'disabled':''}><span>${{sci:'Scientific name',call:'🔊 Call',choices:'Four choices'}[c]}</span>${practice?'':'<small>−1 point</small>'}</button>`).join('')}
     </div>
     <div id="cluebox" style="display:flex;flex-direction:column;gap:12px"></div>
     <div class="row" ${isChoice()?'hidden':''}><button id="skip">Give up</button></div>
@@ -396,7 +467,7 @@ function showBird(){
   document.querySelectorAll('.clues button').forEach(btn=>btn.onclick=()=>clue(+btn.dataset.c));
   if(isChoice()){ showChoices(b,isCall()?'Which bird is calling?':'Which bird is this?'); return; }
   if(daily) resumeBird(st);
-  $('#g').focus();
+  if(!APP) $('#g').focus(); // on a phone this would open the keyboard over the photo
   $('#gf').onsubmit = e => { e.preventDefault(); if(st.done) return;
     const v=$('#g').value; if(!v.trim()) return;
     if(matches(v,b)) return finish(true);
@@ -410,7 +481,7 @@ function showBird(){
 // Puts back the clues and wrong guesses already used on this bird
 function resumeBird(st){
   const {clues,wrong}=daily;
-  for(let k=1;k<=clues;k++) clue(k);
+  for(let k=1;k<=Math.min(clues,cluesFor(round.birds[round.i]).length);k++) clue(k);
   if(wrong){ st.wrong=wrong; $('#msg').textContent=`${GUESSES-wrong} guess${GUESSES-wrong===1?'':'es'} left.`; }
 }
 function clue(n){
@@ -418,13 +489,11 @@ function clue(n){
   st.clues=n; if(daily){ daily.clues=n; saveDaily(); }
   document.querySelectorAll('.clues button').forEach(btn=>{const c=+btn.dataset.c; btn.disabled=c!==st.clues+1; if(c<=st.clues) btn.classList.add('used');});
   const d=document.createElement('div'); d.className='clue';
-  const kind=MODES[mode].clues[n-1];
+  const kind=cluesFor(b)[n-1];
   if(kind==='sci'){
     d.innerHTML = `<span class="eyebrow">Scientific name</span><span class="sciclue"><i>${esc(b.sci)}</i></span>`;
   } else if(kind==='call'){
-    d.innerHTML = b.sound ? `<span class="eyebrow">Call</span><audio controls ${S.autoplay==='on'?'autoplay':''} src="${esc(b.sound)}"></audio>`
-                          : `<span class="eyebrow">Call</span><span>No recording for this bird yet, so this clue is free.</span>`;
-    if(!b.sound) st.refund=1;
+    d.innerHTML = `<span class="eyebrow">Call</span><audio controls ${S.autoplay==='on'?'autoplay':''} src="${esc(b.sound)}"></audio>`;
   } else { showChoices(b,'Which one is it?'); return; }
   $('#cluebox').appendChild(d);
 }
@@ -460,7 +529,7 @@ function infoCard(b){
 
 function finish(ok){
   const b=round.birds[round.i], st=round.cur; if(st.done) return; st.done=true;
-  const used = isChoice() ? 0 : Math.max(0, st.clues - st.refund);
+  const used = isChoice() ? 0 : st.clues;
   const pts = ok ? PTS()[Math.min(used,PTS().length-1)] : 0;
   round.results.push({bird:b, ok, pts, clues:st.clues});
   if(daily) dailyFinish(round.results[round.results.length-1]);
@@ -487,10 +556,10 @@ function practiceResults(){
     <div class="row" style="gap:16px"><span class="big">${right}</span><span>of ${R.length} bird${R.length===1?'':'s'} right</span></div>
     <table>${R.map(r=>`<tr><td>${r.ok?'✓':'✗'}</td><td>${esc(r.bird.name)}${r.clues?`<br><span class="credit">${r.clues} clue${r.clues>1?'s':''}</span>`:''}</td></tr>`).join('')}</table>
     ${progressLine()}
-    <div class="row"><button class="primary" id="again">Practise again</button>${left?`<button id="missed">Practise missed birds (${left})</button>`:''}<button id="change">Change practice</button><button id="home">Home</button></div>
+    <div class="row"><button class="primary" id="again">Practise again</button>${left?`<button id="missed">Practise missed birds (${left})${locked()?' <span aria-label="in the full version">🔒</span>':''}</button>`:''}<button id="change">Change practice</button><button id="home">Home</button></div>
   </div>`;
   $('#again').onclick=startPractice; $('#change').onclick=()=>{ practiceMenu(); window.scrollTo(0,0); }; $('#home').onclick=home; wireReset(practiceResults);
-  if(left) $('#missed').onclick=()=>{ S.pfocus='missed'; startPractice(); };
+  if(left) $('#missed').onclick=()=>{ if(locked()) return upgrade(practiceResults); S.pfocus='missed'; startPractice(); };
 }
 function results(){
   if(practice) return practiceResults();
@@ -544,12 +613,14 @@ function history(){
     ${misses.length?`<h2 class="sub">Birds you miss most</h2><table>${misses.map(r=>`<tr><td>${esc(r.b.name)}<br><span class="credit">${(MODES[r.m]||MODES.photo).label}</span></td><td class="n">${r.miss} miss${r.miss>1?'es':''}</td></tr>`).join('')}</table>`:''}
     <h2 class="sub">Recent games</h2>
     <table>${LOG.slice(-10).reverse().map(g=>`<tr><td>${fmtDate(g.t)}</td><td>${g.daily?`Daily #${g.daily}`:(MODES[g.mode]||MODES.photo).label}<br><span class="credit">${esc(packLabel(g.pack,g.region||'seq'))}${g.n?' · '+g.n+' birds':''}${g.difficulty==='hard'?' · Hard':''}</span></td><td class="n">${g.score}/${g.max}</td></tr>`).join('')}</table>
-    <p class="credit">History is saved in this browser only, so it won't follow you to another device yet.</p>
+    <p class="credit">History is saved ${APP?'on this phone':'in this browser'} only, so it won't follow you to another device yet.</p>
     <div class="row"><button class="primary" id="home">Back</button></div>
   </div>`;
   $('#home').onclick=home;
 }
 
 const daysFile = fetch('daily.json').then(r=>r.json()).catch(()=>null);
-fetch('birds.json').then(r=>r.json()).then(async d=>{BIRDS=d; SCHEDULE=await daysFile; addAustralia(); inRegion(); home();})
+fetch('birds.json').then(r=>r.json()).then(async d=>{BIRDS=d; SCHEDULE=await daysFile; addAustralia(); inRegion();
+    if(APP){ await APP.ready; applySettings(); if(SCHEDULE) APP.sendScores(DAILY.done, SCHEDULE.start); }
+    home();})
   .catch(()=>{$('#app').innerHTML='<p class="msg">The bird list could not load. Refresh the page to try again.</p>';});

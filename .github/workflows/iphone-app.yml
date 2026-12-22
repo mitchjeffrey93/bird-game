@@ -1,0 +1,46 @@
+name: iPhone app
+on:
+  pull_request:
+    paths: [app/**, site/**, .github/workflows/iphone-app.yml]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: iphone-app-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  test:
+    # Xcode 27 is what the app ships with, but its machines are often all busy, so runs on other kinds
+    # of Mac with an older Xcode still give an answer.
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [xcode-27, macos-15, macos-15-intel]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Use the newest Xcode on this machine
+        if: matrix.runner != 'xcode-27'
+        run: sudo xcode-select -s "$(ls -d /Applications/Xcode_*.app | sort -V | tail -1)" && xcodebuild -version
+      - run: npm ci
+        working-directory: app
+      - run: npm run build
+        working-directory: app
+      - name: Build and play the app in a simulator
+        working-directory: app/ios/App
+        run: |
+          set -o pipefail
+          id=$(xcrun simctl list devices available -j | python3 -c "import json,sys; print(next(d['udid'] for r,l in sorted(json.load(sys.stdin)['devices'].items(), reverse=True) if 'iOS' in r for d in l if d['name'].startswith('iPhone')))")
+          xcodebuild test -project App.xcodeproj -scheme App -destination "id=$id" -resultBundlePath "$RUNNER_TEMP/App.xcresult" CODE_SIGNING_ALLOWED=NO | grep -E "error:|warning: .*App/App|Test Case|\*\*|failed"
+      - name: Collect screenshots
+        if: always()
+        run: xcrun xcresulttool export attachments --path "$RUNNER_TEMP/App.xcresult" --output-path "$RUNNER_TEMP/screenshots"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screenshots-${{ matrix.runner }}
+          path: ${{ runner.temp }}/screenshots

@@ -1,0 +1,6 @@
+{
+  "appId": "com.namethatbirb.app",
+  "appName": "Name That Bird",
+  "webDir": "www",
+  "loggingBehavior": "debug"
+}

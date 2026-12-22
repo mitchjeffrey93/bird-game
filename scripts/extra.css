@@ -53,3 +53,5 @@ button.play{font-size:1.15rem;padding:.65em 2em}
 .squares{font-size:1.35rem;letter-spacing:.08em;line-height:1.2}
 .sharetext{font:inherit;font-size:.9rem;width:100%;box-sizing:border-box;padding:.6em;border:1.5px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink)}
 .credit a{color:inherit}
+.perks{margin:0;padding-left:1.2em;display:flex;flex-direction:column;gap:6px}
+[data-region][aria-pressed="true"]{background:var(--gum);border-color:var(--gum);color:var(--card);font-weight:700}

@@ -9,6 +9,7 @@ Extra rounds are scored too. Practice (calls only, multiple choice, or calls wit
 Edit `scripts/game.js` and the CSS files, then run `python3 scripts/build_page.py` to rebuild `site/index.html`.
 
 - `site/` is the whole game: `index.html`, `birds.json`, photos in `img/` and calls in `snd/`. Netlify publishes this folder.
+- `app/` is the iPhone app, built from `site/`. See `app/README.md`.
 - `scripts/` holds the data pipeline (eBird species lists, iNaturalist photos, xeno-canto calls). API keys are not stored here; replace `YOUR_EBIRD_KEY` and `YOUR_XENOCANTO_KEY` when running.
 
 ## Photo and call rights
