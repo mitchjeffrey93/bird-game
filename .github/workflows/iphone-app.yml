@@ -10,12 +10,12 @@ concurrency:
   cancel-in-progress: true
 jobs:
   test:
-    # Xcode 27 is what the app ships with, but its machines are often all busy, so a second run on
-    # Xcode 26 still gives an answer.
+    # Xcode 27 is what the app ships with, but its machines are often all busy, so runs on other kinds
+    # of Mac with an older Xcode still give an answer.
     strategy:
       fail-fast: false
       matrix:
-        runner: [xcode-27, macos-26]
+        runner: [xcode-27, macos-15, macos-15-intel]
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 45
     steps:
@@ -23,6 +23,9 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
+      - name: Use the newest Xcode on this machine
+        if: matrix.runner != 'xcode-27'
+        run: sudo xcode-select -s "$(ls -d /Applications/Xcode_*.app | sort -V | tail -1)" && xcodebuild -version
       - run: npm ci
         working-directory: app
       - run: npm run build
