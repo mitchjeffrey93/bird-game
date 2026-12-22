@@ -139,13 +139,6 @@ function similar(bird, region=S.region, rnd=Math.random){
   return shuffle([bird, ...[...fam,...ord,...rest].slice(0,3)],rnd);
 }
 
-function hideName(text,b){
-  let t=text||'';
-  const parts=[...names(b), ...names(b).flatMap(n=>n.split(/[\s-]/)).filter(w=>w.length>3)];
-  for(const w of parts) t=t.replace(new RegExp(w.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'s?','gi'),'▢▢▢');
-  return t;
-}
-
 // Daily game: one scored game a day, the same 10 Australian birds for everyone. The birds come from
 // daily.json (scripts/daily_schedule.py), and the day changes at midnight where the player is.
 const DAILY_URL = 'https://name-that-birb.netlify.app';
@@ -427,7 +420,7 @@ function clue(n){
   const d=document.createElement('div'); d.className='clue';
   const kind=MODES[mode].clues[n-1];
   if(kind==='sci'){
-    d.innerHTML = `<span class="eyebrow">Scientific name</span><span class="sciclue"><i>${esc(b.sci)}</i></span><span>Family: ${esc(hideName(b.family,b))}</span>`;
+    d.innerHTML = `<span class="eyebrow">Scientific name</span><span class="sciclue"><i>${esc(b.sci)}</i></span>`;
   } else if(kind==='call'){
     d.innerHTML = b.sound ? `<span class="eyebrow">Call</span><audio controls ${S.autoplay==='on'?'autoplay':''} src="${esc(b.sound)}"></audio>`
                           : `<span class="eyebrow">Call</span><span>No recording for this bird yet, so this clue is free.</span>`;
