@@ -451,7 +451,7 @@ function settings(back=home){
   <div class="panel">
     <p class="summary">For practice and extra scored rounds. The daily game is the same for everyone.</p>
     ${seg('difficulty','Difficulty',[['easy','Easy'],['hard','Hard']],S.difficulty,
-      S.difficulty==='hard'?`You get ${GUESSES} guesses per bird with no hints about how close you were, and photos lose their male, female and juvenile labels until you answer.`:`You get ${GUESSES} guesses per bird. Wrong guesses tell you how close you were, like a missing word or a spelling slip.`)}
+      S.difficulty==='hard'?`You get ${GUESSES} guesses per bird with no hints about how close you were, and photos lose their male and female labels until you answer.`:`You get ${GUESSES} guesses per bird. Wrong guesses tell you how close you were, like a missing word or a spelling slip.`)}
     ${seg('count','Birds per round',[[10,'10'],[20,'20'],[30,'30']],S.count)}
     ${regionSelect()}
     ${seg('pack','Birds',Object.entries(PACKS).map(([k,p])=>[k,p.label]),S.pack,PACKS[S.pack].desc(S.region))}
